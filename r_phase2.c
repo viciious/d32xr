@@ -8,21 +8,21 @@
 #include "r_local.h"
 #include "mars.h"
 
-static uint16_t P_SegOffset(seg_t *seg) ATTR_DATA_CACHE_ALIGN;
 // consecutive viswalls are often fragments of the same seg (long segs
 // split in R_StoreWallRange, or segs cut into pieces by the solid seg
 // clipper); everything that doesn't depend on the column range is then
 // taken from the previous viswall. wc->seg doesn't survive R_WallLatePrep
 // (it's unioned with v1i), so the caller keeps the last seg, with its
-// distance and angle, which aren't stored in the viswall, in *prev
+// distance and the sine and cosine of its view-relative angle, which
+// aren't stored in the viswall, in *prev
 typedef struct
 {
     seg_t       *seg;
-    angle_t      baseangle;
+    fixed_t      vsin, vcos;    // sin(c), cos(c), c = viewangle - wall angle
     fixed_t      distance;
 } wallprev_t;
 
-
+static void R_WallDirection(int ex, int ey, fixed_t *pcos, fixed_t *psin) ATTR_DATA_CACHE_ALIGN;
 static void R_WallLatePrep(viswall_t* wc, mapvertex_t *verts, wallprev_t *prev) ATTR_DATA_CACHE_ALIGN;
 // the empty asm fence in R_SegLoop helps gcc produce less silly SH2 assembler code
 static void R_SegLoop(viswall_t* segl, unsigned short *restrict clipbounds) ATTR_DATA_CACHE_ALIGN __attribute__((noinline));
@@ -36,42 +36,28 @@ void R_WallPrep(void) ATTR_DATA_CACHE_ALIGN __attribute__((noinline));
 // Setup texture calculations for lines with upper and lower textures
 //
 
-static uint16_t P_SegOffset(seg_t *seg)
+//
+// The unit vector (cos(w), sin(w)) of the direction (ex, ey), in map units.
+//
+static void R_WallDirection(int ex, int ey, fixed_t *pcos, fixed_t *psin)
 {
-    int side = SEG_UNPACK_SIDE(seg);
-    mapvertex_t *sv = &vertexes[lines[SEG_UNPACK_LINEDEF(seg)].v1];
-    mapvertex_t *ev = &vertexes[lines[SEG_UNPACK_LINEDEF(seg)].v2];
-    mapvertex_t *v1 = &vertexes[SEG_UNPACK_V1(seg)];
-    uint16_t dx, dy;
-    uint16_t g, c;
-    unsigned n;
-
-    if (side)
+    // axis-aligned walls are exact
+    if (ey == 0)
     {
-        dx = D_abs(ev->x - v1->x);
-        dy = D_abs(ev->y - v1->y);
+        *pcos = ex > 0 ? FRACUNIT : -FRACUNIT;
+        *psin = 0;
+        return;
     }
-    else
+    if (ex == 0)
     {
-        dx = D_abs(sv->x - v1->x);
-        dy = D_abs(sv->y - v1->y);
+        *pcos = 0;
+        *psin = ey > 0 ? FRACUNIT : -FRACUNIT;
+        return;
     }
- 
-    if (dx == 0)
-        return dy;
-    if (dy == 0)
-        return dx;
 
-    // integer square root
-    n = dx*dx + dy*dy;
-    g = c = 0x8000;
-    for ( ; ; ) {
-        if (g*g > n) g ^= c;
-        c >>= 1;
-        if (c == 0)  return g;
-        g |= c;
-    }
-    return g;
+    angle_t w = R_PointToAngle(0, 0, ex << FRACBITS, ey << FRACBITS) >> ANGLETOFINESHIFT;
+    *pcos = finecosine(w);
+    *psin = finesine(w);
 }
 
 static void R_WallLatePrep(viswall_t* wc, mapvertex_t *verts, wallprev_t *prev)
@@ -79,58 +65,63 @@ static void R_WallLatePrep(viswall_t* wc, mapvertex_t *verts, wallprev_t *prev)
     seg_t       *seg = wc->seg;
     fixed_t      scalefrac, scale2;
     fixed_t      invdist;
-    angle_t      baseangle;
     fixed_t      vsin, vcos;
     fixed_t      scalestep;
     fixed_t      rw_distance, offset;
+    fixed_t      cosw = 0, sinw = 0;
+    const mapvertex_t *sv = NULL;
     const boolean newseg = seg != prev->seg;
 
     // this is essentially R_StoreWallRange
     if (newseg)
     {
-        angle_t      normalangle;
         fixed_t      rw_offset, dx, dy;
-        fixed_t      x1, y1, x2, y2;
         int          nv1 = SEG_UNPACK_V1(seg);
         int          nv2 = SEG_UNPACK_V2(seg);
+        const line_t *ldef = &lines[SEG_UNPACK_LINEDEF(seg)];
+        const mapvertex_t *lv1 = &verts[ldef->v1], *lv2 = &verts[ldef->v2];
 
-        // calculate rw_distance for scale calculation
-        x1 = verts[nv1].x << FRACBITS;
-        y1 = verts[nv1].y << FRACBITS;
+        R_WallDirection(lv2->x - lv1->x, lv2->y - lv1->y, &cosw, &sinw);
+        sv = lv1;
 
-        x2 = verts[nv2].x << FRACBITS;
-        y2 = verts[nv2].y << FRACBITS;
-
-        normalangle = R_PointToAngle(x1, y1, x2, y2);
-        normalangle += ANG90;
+        if (SEG_UNPACK_SIDE(seg))
+        {
+            // the back side's segs run the other way, from the linedef's v2
+            cosw = -cosw, sinw = -sinw;
+            sv = lv2;
+        }
 
         // project the view->v1 vector onto the wall normal (distance) and
         // the wall direction (texture offset); axis-aligned walls are exact
-        dx = x1 - vd->viewx;
-        dy = y1 - vd->viewy;
-        if (x1 == x2)
+        dx = (verts[nv1].x << FRACBITS) - vd->viewx;
+        dy = (verts[nv1].y << FRACBITS) - vd->viewy;
+        if (cosw == 0)
         {
             rw_distance = D_abs(dx);
-            rw_offset = y2 > y1 ? -dy : dy;
+            rw_offset = sinw > 0 ? -dy : dy;
         }
-        else if (y1 == y2)
+        else if (sinw == 0)
         {
             rw_distance = D_abs(dy);
-            rw_offset = x2 > x1 ? -dx : dx;
+            rw_offset = cosw > 0 ? -dx : dx;
         }
         else
         {
-            fixed_t sinn = finesine(normalangle >> ANGLETOFINESHIFT);
-            fixed_t cosn = finecosine(normalangle >> ANGLETOFINESHIFT);
+            fixed_t sinn = cosw;    // sin(w + 90)
+            fixed_t cosn = -sinw;   // cos(w + 90)
             rw_distance = FixedMul(dx, cosn) + FixedMul(dy, sinn);
             if (rw_distance < 0)
                 rw_distance = 0;
             rw_offset = FixedMul(dy, cosn) - FixedMul(dx, sinn);
         }
 
-        baseangle = vd->viewangle + ANG90 - normalangle;
+        // c = viewangle - w (was viewangle + 90 - normalangle)
+        vsin = FixedMul(vd->viewsin, cosw) - FixedMul(vd->viewcos, sinw);
+        vcos = FixedMul(vd->viewcos, cosw) + FixedMul(vd->viewsin, sinw);
+
         prev->seg = seg;
-        prev->baseangle = baseangle;
+        prev->vsin = vsin;
+        prev->vcos = vcos;
         prev->distance = rw_distance;
         offset = ((fixed_t)wc->uoffset << FRACBITS) + rw_offset;
         // this overwrites wc->seg (union with v1i), which isn't needed past here
@@ -142,7 +133,8 @@ static void R_WallLatePrep(viswall_t* wc, mapvertex_t *verts, wallprev_t *prev)
         // same seg as the previous viswall
         const viswall_t *prevwc = wc - 1;
         rw_distance = prev->distance;
-        baseangle = prev->baseangle;
+        vsin = prev->vsin;
+        vcos = prev->vcos;
         offset = prevwc->uoffset;
         // this overwrites wc->seg (union with v1i), which isn't needed past here
         wc->v2i = prevwc->v2i;
@@ -164,23 +156,24 @@ static void R_WallLatePrep(viswall_t* wc, mapvertex_t *verts, wallprev_t *prev)
     // On a flat wall, texture column / z is linear in screen x, like 1/z,
     // so u(x) = (column - uoffset) * scale(x) is linear too
 
-    // With c = baseangle and a(x) = the angle of column x from the view
-    // direction, the old texture column was uoffset + rw_distance * cot(c + a)
-    // and scale(x) = invdist * sin(c + a) / cos(a). Dividing one by the other,
+    // With c = viewangle - wall angle (sin(c), cos(c) = vsin, vcos) and 
+    //   a(x) = the angle of column x from the view direction, the old texture 
+    // column was uoffset + rw_distance * cot(c + a) and
+    //   scale(x) = invdist * sin(c + a) / cos(a). Dividing one by the other,
     // rw_distance cancels and
     //   u(x) = stretchX * cos(c + a) / cos(a) = stretchX * (cos(c) - sin(c) * tan(a))
     // With tan(a(x)) = (centerX - x) / centerX and stretchX = stretch * centerX:
     //   u(x) = stretchX * cos(c) + (x - centerX) * stretch * sin(c)
-
-    vsin = finesine(baseangle >> ANGLETOFINESHIFT);
-    vcos = finecosine(baseangle >> ANGLETOFINESHIFT);
 
     // uzstep is the per-column step, uzstart is u at x = start
     wc->uzstep = FixedMul(stretch, vsin);
     wc->uzstart = (wc->start - centerX) * wc->uzstep + FixedMul(stretchX, vcos);
 
     if (newseg)
-        offset += (fixed_t)P_SegOffset(seg) << FRACBITS;
+    {
+        const mapvertex_t *v1 = &verts[SEG_UNPACK_V1(seg)];
+        offset += (unsigned)(v1->x - sv->x) * (unsigned)cosw + (unsigned)(v1->y - sv->y) * (unsigned)sinw;
+    }
     wc->uoffset = offset;
 
 #ifdef MARS
@@ -377,7 +370,7 @@ void Mars_Sec_R_WallPrep(void)
 		visplane_t *visplanes_hash_[NUM_VISPLANES_BUCKETS];
     uint16_t *clipbounds = (uint16_t *)clipbounds_;
     mapvertex_t *verts;
-    wallprev_t prev = { NULL, 0, 0 };
+    wallprev_t prev = { NULL, 0, 0, 0 };
     volatile uint8_t *addedsegs = (volatile uint8_t *)&MARS_SYS_COMM6;
     volatile uint8_t *readysegs = addedsegs + 1;
 
@@ -434,7 +427,7 @@ void R_WallPrep(void)
     viswall_t* segl;
     unsigned clipbounds_[SCREENWIDTH/2+1];
     unsigned short *clipbounds = (unsigned short *)clipbounds_;
-    wallprev_t prev = { NULL, 0, 0 };
+    wallprev_t prev = { NULL, 0, 0, 0 };
 
     R_InitClipBounds(clipbounds_);
     for (segl = vd->viswalls; segl != vd->lastwallcmd; segl++)
