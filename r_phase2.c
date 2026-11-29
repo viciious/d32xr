@@ -172,6 +172,9 @@ static void R_WallLatePrep(viswall_t* wc, mapvertex_t *verts, wallprev_t *prev)
     if (newseg)
     {
         const mapvertex_t *v1 = &verts[SEG_UNPACK_V1(seg)];
+        // the dot product with the line's direction, which is normalized, gives 
+        // the length of the segment:
+        // dot(seg,dir) = length(seg) * length(dir) * cos(0) = length(seg)
         offset += (unsigned)(v1->x - sv->x) * (unsigned)cosw + (unsigned)(v1->y - sv->y) * (unsigned)sinw;
     }
     wc->uoffset = offset;
