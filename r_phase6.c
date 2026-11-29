@@ -53,17 +53,22 @@ typedef struct
     int lightmin, lightmax, lightsub, lightcoef;
     fixed_t scalestep;
     fixed_t uoffset, uzstep, uz;
-    int skypitch;
     drawcol_t drawskycol;
-    unsigned skyangle;
 #if MIPLEVELS > 1
     // keep within the mov.l @(disp,Rn) range (60 bytes)
     VINT minmip, maxmip;
 #endif
-
     drawtex_t tex[2];
 
+    int skypitch;
     int8_t *skycolormaps;
+    uint16_t skyangle;
+    VINT skywidthmask;
+#ifdef MARS
+   inpixel_t *skydata;
+#else
+   pixel_t   *skydata;
+#endif
 } seglocal_t;
 
 static atomic_flag seg_lock = ATOMIC_FLAG_INIT;
@@ -292,6 +297,7 @@ static void R_DrawSegSky(seglocal_t *lseg, unsigned short *restrict clipbounds)
     const int stop = segl->stop;
     int x;
 
+
     //
     // sky mapping
     //
@@ -323,12 +329,12 @@ static void R_DrawSegSky(seglocal_t *lseg, unsigned short *restrict clipbounds)
         {
             unsigned colnum;
 
-            colnum = ((uint16_t)(lseg->skyangle + xtoviewangle[x]) >> (ANGLETOSKYSHIFT-FRACBITS)) & 0xff;
+            colnum = ((uint16_t)(lseg->skyangle + xtoviewangle[x]) >> (ANGLETOSKYSHIFT-FRACBITS)) & lseg->skywidthmask;
 
 #ifdef MARS
-            inpixel_t* data = skytexturep + colnum * lseg->skypitch;
+            inpixel_t* data = lseg->skydata + colnum * lseg->skypitch;
 #else
-            pixel_t* data = skytexturep + colnum * lseg->skypitch;
+            pixel_t* data = lseg->skydata + colnum * lseg->skypitch;
 #endif
             lseg->drawskycol(x, top, --bottom, 0, (top * 18204) << 2, FRACUNIT + 7281, data, 128);
         }
@@ -426,14 +432,18 @@ void R_SegCommands(void)
     bottomtex = &lseg.tex[1];
 
     // sky setup
-    lseg.skycolormaps = skycolormaps ? skycolormaps : dc_colormaps;
+    lseg.skywidthmask = skytexture.width-1;
+    lseg.skycolormaps = dc_colormaps;
     lseg.skypitch = 128;
     lseg.drawskycol = drawcol;
-    if (skydepth == 2) {
+    lseg.skyangle = vd->viewangle >> FRACBITS;
+    lseg.skydata = skydata;
+    if (skytexture.depth == 2) {
         lseg.skypitch = 64;
         lseg.drawskycol = draw4bcol;
+		// 4-bit skies have a custom colormap appended at the end of the file
+        lseg.skycolormaps = (int8_t *)skydata + (unsigned)skytexture.width*64;
     }
-    lseg.skyangle = vd->viewangle >> FRACBITS;
 
     I_GetThreadLocalVar(DOOMTLS_COLUMNCACHE, toptex->columncache);
     bottomtex->columncache = toptex->columncache + COLUMN_CACHE_SIZE;

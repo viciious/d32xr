@@ -31,10 +31,8 @@ uint8_t			*texturetranslation;	/* for global animation */
 
 flattex_t		*flatpixels;
 
-inpixel_t	*skytexturep;
-int8_t 		*skycolormaps;
-VINT 		skydepth;
-VINT 		col2sky;
+jagobj_t	skytexture;
+inpixel_t 	*skydata;
 
 uint8_t		*dc_playpals, *dc_cshift_playpals;
 
@@ -418,8 +416,6 @@ void R_InitData (void)
 
 	poffsets = W_POINTLUMPNUM(W_GetNumForName("POFFSETS"));
 	plengths = (uint16_t *)(poffsets + numsprites);
-
-	col2sky = W_CheckNumForName ("S_STCOL2");
 
 	R_InitTextures ();
 	R_InitFlats ();

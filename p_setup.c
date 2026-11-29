@@ -920,11 +920,12 @@ void P_SetupLevel (const char *lumpname, skill_t skill, const char *sky)
 	extern VINT	cy;
 	VINT lumpnum, lumps[ML_BLOCKMAP+1+MAX_AUX_TEXTURES];
 	lumpinfo_t li[ML_BLOCKMAP+1+MAX_AUX_TEXTURES];
-	int skytexture;
 	boolean havebossspit = false;
 	int gamezonemargin;
+	inpixel_t *skytexturep;
 	jagobj_t *skyheader;
 	boolean havesky;
+	const int maxskywidth = 1024;
 
 	M_ClearRandom ();
 
@@ -942,8 +943,6 @@ D_printf ("P_SetupLevel(%s,%i)\n",lumpname,skill);
 
 	skyheader = NULL;
 	skytexturep = NULL;
-	skytexture = -1;
-	skycolormaps = NULL;
 
 	W_LoadPWAD(PWAD_CD);
 
@@ -1090,9 +1089,17 @@ D_printf ("P_SetupLevel(%s,%i)\n",lumpname,skill);
 
 			// a sky?
 			if (havesky && !D_strcasecmp(name, sky)) {
+				int sw;
+
 				data = Z_Malloc (l->size, PU_LEVEL);
 				W_ReadLump(lumpnum + k, data);
-				skytexturep = R_SkipJagObjHeader(data, l->size, 256, 128, &skyheader);
+
+				for (sw = 256; sw <= maxskywidth; sw <<= 1) {
+					skytexturep = R_SkipJagObjHeader(data, l->size, sw, 128, &skyheader);
+					if (skyheader) {
+						break;
+					}
+				}
 				continue;
 			}
 		}
@@ -1101,13 +1108,16 @@ D_printf ("P_SetupLevel(%s,%i)\n",lumpname,skill);
 	W_LoadPWAD(PWAD_NONE);
 
 	if (havesky && !skytexturep) {
-		skytexture = W_CheckNumForName(sky);
+		int skytexture = W_CheckNumForName(sky);
 		if (skytexture == -1) {
 			sky = "SKY1";
 			skytexture = W_CheckNumForName(sky);
 		}
 
 		if (skytexture != -1) {
+			int ls;
+			int sw;
+
 			if (W_IsCompressed(skytexture))
 			{
 				skytexturep = Z_Malloc (W_LumpLength(skytexture),PU_LEVEL);
@@ -1116,16 +1126,24 @@ D_printf ("P_SetupLevel(%s,%i)\n",lumpname,skill);
 			else
 				skytexturep = W_GetRawLumpData(skytexture);
 
-			skydepth = 3;
-			skytexturep = R_SkipJagObjHeader(skytexturep, W_LumpLength(skytexture), 256, 128, &skyheader);
+			ls = W_LumpLength(skytexture);
+			for (sw = 256; sw <= maxskywidth; sw <<= 1) {
+				skytexturep = R_SkipJagObjHeader(skytexturep, ls, sw, 128, &skyheader);
+				if (skyheader) {
+					break;
+				}
+			}
 		}
 	}
 
-	if (skyheader && BIGSHORT(skyheader->depth) == 2) {
-		// 4-bit sky has a custom colormap appended at the end of the file
-		skydepth = 2;
-		skycolormaps = (int8_t *)skytexturep + 64*256;
+	skytexture.width = 256;
+	skytexture.height = 128;
+	skytexture.depth = 3;
+	if (skyheader) {
+		skytexture.width = BIGSHORT(skyheader->width);
+		skytexture.depth = BIGSHORT(skyheader->depth);
 	}
+	skydata = (inpixel_t *)skytexturep;
 
 	R_FixupTextures();
 

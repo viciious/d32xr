@@ -446,10 +446,8 @@ extern	int		phasetime[9];
 /* */
 /* R_data.c */
 /* */
-extern	inpixel_t	*skytexturep;
-extern 	int8_t 		*skycolormaps;
-extern 	VINT 		skydepth;
-extern 	VINT 		col2sky;
+extern	jagobj_t 	skytexture;
+extern 	inpixel_t 	*skydata;
 
 extern	VINT		numtextures;
 extern	texture_t	*textures;
