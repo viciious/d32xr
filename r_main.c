@@ -850,6 +850,12 @@ static void R_Setup (int displayplayer, sector_t **vissectors_, int16_t *planeco
 	vd->viewsin = finesine(vd->viewangle>>ANGLETOFINESHIFT);
 	vd->viewcos = finecosine(vd->viewangle>>ANGLETOFINESHIFT);
 	vd->rcpcenterx = 0xffffffffu / (unsigned)centerX;
+#ifdef MARS
+	SH2_DIVU_DVSR = stretchX;
+	SH2_DIVU_DVDNTH = 0x10000;
+	SH2_DIVU_DVDNTL = 0;
+	vd->rcpplanelight = SH2_DIVU_DVDNTL;
+#endif
 
 	vd->displayplayer = displayplayer;
 	vd->lightlevel = SSEC_SECTOR(player->mo->subsector)->lightlevel;

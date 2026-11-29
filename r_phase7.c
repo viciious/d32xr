@@ -26,6 +26,9 @@ typedef struct localplane_s
     fixed_t height;
     fixed_t x, y;
     int lightmin, lightmax, lightsub, lightcoef;
+#ifndef MARS
+    int lightstep; // (lightcoef << 32) / (stretchX * height): light scale per row
+#endif
     fixed_t basexscale, baseyscale;
 
 #ifdef MARS
@@ -67,9 +70,21 @@ static void R_MapPlane(localplane_t* lpl, int y, int y2, const int16_t *restrict
 {
     const int lowres = lpl->lowres;
     int step = 1, n = y2 - y + 1;
+    int lightv, lightdv;
+#ifdef MARS
+    const int lightstep = SH2_DIVU_DVDNTL;
+#else
+    const int lightstep = lpl->lightstep;
+#endif
 
     if (y > y2)
         step = -1, n = y - y2 + 1;
+
+    // lightcoef / distance == lightcoef * (2 * abs(y-centerY)+1) / stretchWidth, linear
+    lightv = (y - centerY) * lightstep + (lightstep >> 1);
+    lightdv = lightstep;
+    if (step < 0)
+        lightdv = -lightdv;
     if (lowres)
         x2 >>= 1;
 
@@ -78,45 +93,25 @@ static void R_MapPlane(localplane_t* lpl, int y, int y2, const int16_t *restrict
         fixed_t distance;
         fixed_t xfrac, yfrac, xstep, ystep;
         int light;
-        unsigned scale;
-        unsigned miplevel, mipsize;
+        unsigned miplevel = 0, mipsize = FLATSIZE;
 
         distance = FixedMul(lpl->height, yslope[y]);
-
-#ifdef MARS
-        int32_t t, divunit;
-        __asm volatile (
-            "mov #-128, %1\n\t"
-            "add %1, %1 /* r0 is now 0xFFFFFF00 */ \n\t"
-            "mov.l %2, @(0, %1) /* set 32-bit divisor */ \n\t"
-            "mov #0, %0\n\t"
-            "mov.l %3, @(16, %1) /* set high bits of the 64-bit dividend */ \n\t"
-            "mov.l %0, @(20, %1) /* set low  bits of the 64-bit dividend, start divide */\n\t"
-            : "=&r" (t), "=&r" (divunit) : "r" (distance), "r"(lpl->lightcoef));
-#endif
-
         xstep = FixedMul(distance, lpl->basexscale);
         ystep = FixedMul(distance, lpl->baseyscale);
+
+        xfrac = lpl->x + FixedMul(distance, lpl->cols[x*2+0] << PLANECOLSHIFT);
+#ifdef MARS
+        yfrac = lpl->y - FixedMul(distance, lpl->cols[x*2+1] << (PLANECOLSHIFT+FLATBITS)); // lpl->y is premultiplied by FLATSIZE
+#else
+        yfrac = lpl->y - FixedMul(distance, lpl->cols[x*2+1] << PLANECOLSHIFT);
+#endif
 
 #if MIPLEVELS > 1
         miplevel = (unsigned)distance / MIPSCALE;
         if (miplevel > lpl->maxmip)
             miplevel = lpl->maxmip;
         mipsize = lpl->mipsize[miplevel];
-#else
-        miplevel = 0;
-        mipsize = FLATSIZE;
-#endif
 
-        xfrac = lpl->x + FixedMul(distance, lpl->cols[x*2+0] << PLANECOLSHIFT);
-#ifdef MARS
-        // lpl->y is premultiplied by FLATSIZE
-        yfrac = lpl->y - FixedMul(distance, lpl->cols[x*2+1] << (PLANECOLSHIFT+FLATBITS));
-#else
-        yfrac = lpl->y - FixedMul(distance, lpl->cols[x*2+1] << PLANECOLSHIFT);
-#endif
-
-#if MIPLEVELS > 1
         if (miplevel > 0) {
             unsigned m = miplevel;
             do {
@@ -128,18 +123,8 @@ static void R_MapPlane(localplane_t* lpl, int y, int y2, const int16_t *restrict
 
         if (lpl->lightcoef != 0)
         {
-#ifdef MARS
-            __asm volatile (
-                "mov #-128, %0\n\t"
-                "add %0, %0 /* %0 is now 0xFFFFFF00 */ \n\t"
-                "mov.l @(20,%0), %0 /* get 32-bit quotient */ \n\t"
-                : "=r" (scale));
-#else
-            scale = lpl->lightcoef / distance;
-#endif
-
-            light = lpl->lightsub;
-            light -= scale;
+            light = lpl->lightsub - D_abs(lightv);
+            lightv += lightdv;
 
             if (light < lpl->lightmin)
                 light = lpl->lightmin;
@@ -289,6 +274,9 @@ static void R_DrawPlanes2(void)
     int extralight;
     fixed_t basexscale, baseyscale;
     fixed_t cXf = centerXFrac;
+#ifdef MARS
+    const unsigned lightrcp = vd->rcpplanelight;
+#endif
     int8_t *colormaps, *colormaps2;
 
 #ifdef MARS
@@ -439,6 +427,24 @@ static void R_DrawPlanes2(void)
                 lpl.lightcoef = 0;
                 lpl.lightmin = lpl.lightmax = HWLIGHT((unsigned)lpl.lightmax);
             }
+        }
+
+#ifndef MARS
+        lpl.lightstep = 0;
+#endif
+        if (lpl.lightcoef != 0)
+        {
+#ifdef MARS
+            // async (lightcoef << 32) / (stretchX * height) in 16.16, read in R_MapPlane
+            uint64_t lr = (uint64_t)(unsigned)lpl.lightcoef * lightrcp;
+            SH2_DIVU_DVSR = lpl.height;
+            SH2_DIVU_DVDNTH = (uint32_t)(lr >> 32);
+            SH2_DIVU_DVDNTL = (uint32_t)lr;
+#else
+            // stretchX * height in 24.8: 16.16 overflows for heights above ~150
+            fixed_t projheight = FixedMul(stretchX >> 8, lpl.height);
+            lpl.lightstep = FixedDiv(lpl.lightcoef << 8, projheight);
+#endif
         }
 
         R_PlaneLoop(&lpl);

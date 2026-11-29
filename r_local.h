@@ -701,6 +701,9 @@ __attribute__((aligned(16)))
 	angle_t		viewangle;
 	fixed_t		viewcos, viewsin;
 	int32_t		rcpcenterx;	/* 2^32 / centerX, for dividing by centerX with a multiply */
+#ifdef MARS
+	uint32_t	rcpplanelight;	/* 2^48 / stretchX, plane light step = (lightcoef * lightrcp) / height */
+#endif
 	pspdef_t	*psprites, *lastpsprite;
 	VINT		lightlevel;
 	VINT		extralight;
