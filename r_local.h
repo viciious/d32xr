@@ -702,6 +702,18 @@ ATTR_DATA_CACHE_ALIGN
 #define COLUMN_CACHE_SIZE MAX_COLUMN_LENGTH
 #endif
 
+/* view space transform, set up by R_Setup: */
+/* tz = x*cos + y*sin - tz0 (forward), tx = y*cos - x*sin - tx0 (to the left) */
+/* for map unit x, y (int16), in Q13 map units; two mac.w each in R_BSP */
+typedef struct
+#ifdef MARS
+__attribute__((aligned(16)))
+#endif
+{
+	int16_t		cs[4];			/* cos, sin, -sin, cos (Q13) */
+	fixed_t		ntz0, ntx0;		/* -tz0, -tx0 (Q13) */
+} viewtransform_t;
+
 typedef struct
 #ifdef MARS
 __attribute__((aligned(16)))
@@ -714,6 +726,7 @@ __attribute__((aligned(16)))
 #ifdef MARS
 	uint32_t	rcpplanelight;	/* 2^48 / stretchX, plane light step = (lightcoef * lightrcp) / height */
 #endif
+	viewtransform_t	xf;
 	pspdef_t	*psprites, *lastpsprite;
 	VINT		lightlevel;
 	VINT		extralight;

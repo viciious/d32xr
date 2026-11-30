@@ -28,10 +28,7 @@ typedef struct
    side_t      *curside;
    line_t      *curldef;
    int        splitspans; /* generate wall splits until this reaches 0 */
-   // view space transform: tz = x*c + y*s - tz0, tx = y*c - x*s - tx0
-   // for map unit x and y, in Q13 map units (tz forward, tx to the left)
-   int16_t    viewcs[4]; /* cos, sin, -sin, cos (Q13) */
-   fixed_t    viewntz0, viewntx0; /* -tz0, -tx0 */
+   viewtransform_t *xf; /* view space transform, &vd->xf */
 #ifdef MARS
    uint32_t   colmul; /* centerX */
 #endif
@@ -76,12 +73,12 @@ static int8_t checkcoord[12][4] =
 #ifdef MARS
 
 static ATTR_FORCE_INLINE
-void R_ProjectVertex(const rbspWork_t *rbsp, const mapvertex_t *v, int *ptz, int *ptx)
+void R_ProjectVertex(const viewtransform_t *xf, const mapvertex_t *v, int *ptz, int *ptx)
 {
    int tz, tx;
-   // vertex (x, y) and viewcs are int16 pairs in memory: two mac.w each,
+   // vertex (x, y) and xf->cs are int16 pairs in memory: two mac.w each,
    // accumulating on top of -tz0 / -tx0
-   const void *pv = v, *pk = rbsp->viewcs;
+   const void *pv = v, *pk = xf->cs;
    __asm (
       "lds %5,macl\n\t"
       "mac.w @%3+,@%2+\n\t"
@@ -93,7 +90,7 @@ void R_ProjectVertex(const rbspWork_t *rbsp, const mapvertex_t *v, int *ptz, int
       "mac.w @%3+,@%2+\n\t"
       "sts macl,%1"
       : "=&r"(tz), "=&r"(tx), "+r"(pv), "+r"(pk)
-      : "m"(*v), "r"(rbsp->viewntz0), "r"(rbsp->viewntx0), "m"(rbsp->viewcs[0]), "m"(rbsp->viewcs[1]), "m"(rbsp->viewcs[2]), "m"(rbsp->viewcs[3])
+      : "m"(*v), "r"(xf->ntz0), "r"(xf->ntx0), "m"(xf->cs[0]), "m"(xf->cs[1]), "m"(xf->cs[2]), "m"(xf->cs[3])
       : "mach", "macl");
    *ptz = tz;
    *ptx = tx;
@@ -119,10 +116,10 @@ int R_PointToColumn(const rbspWork_t *rbsp, uint32_t b, uint32_t tz)
 #else
 
 static ATTR_FORCE_INLINE
-void R_ProjectVertex(const rbspWork_t *rbsp, const mapvertex_t *v, int *ptz, int *ptx)
+void R_ProjectVertex(const viewtransform_t *xf, const mapvertex_t *v, int *ptz, int *ptx)
 {
-   *ptz = v->x * rbsp->viewcs[0] + v->y * rbsp->viewcs[1] + rbsp->viewntz0;
-   *ptx = v->x * rbsp->viewcs[2] + v->y * rbsp->viewcs[3] + rbsp->viewntx0;
+   *ptz = v->x * xf->cs[0] + v->y * xf->cs[1] + xf->ntz0;
+   *ptx = v->x * xf->cs[2] + v->y * xf->cs[3] + xf->ntx0;
 }
 
 static ATTR_FORCE_INLINE
@@ -142,10 +139,10 @@ int R_PointToColumn(const rbspWork_t *rbsp, uint32_t b, uint32_t tz)
 // Projects the map point (x, y) into view space.
 //
 static ATTR_FORCE_INLINE
-void R_ProjectPoint(const rbspWork_t *rbsp, int x, int y, int *ptz, int *ptx)
+void R_ProjectPoint(const viewtransform_t *xf, int x, int y, int *ptz, int *ptx)
 {
-   *ptz = R_MulsW(x, rbsp->viewcs[0]) + R_MulsW(y, rbsp->viewcs[1]) + rbsp->viewntz0;
-   *ptx = R_MulsW(x, rbsp->viewcs[2]) + R_MulsW(y, rbsp->viewcs[3]) + rbsp->viewntx0;
+   *ptz = R_MulsW(x, xf->cs[0]) + R_MulsW(y, xf->cs[1]) + xf->ntz0;
+   *ptx = R_MulsW(x, xf->cs[2]) + R_MulsW(y, xf->cs[3]) + xf->ntx0;
 }
 
 #define R_InsideView(a, b, tz) (((a) | (b) | ((tz) - 1)) >= 0)
@@ -192,12 +189,12 @@ static boolean R_CheckBBox(rbspWork_t *rbsp, int16_t bspcoord_[4])
    cc = checkcoord[boxpos];
 
    // the right corner's divide runs while the left corner is projected
-   R_ProjectPoint(rbsp, bspcoord_[cc[2]], bspcoord_[cc[3]], &tz2, &tx2);
+   R_ProjectPoint(rbsp->xf, bspcoord_[cc[2]], bspcoord_[cc[3]], &tz2, &tx2);
    a2 = tz2 - tx2, b2 = tz2 + tx2;
 
    R_PointToColumnStart(rbsp, b2, tz2);
 
-   R_ProjectPoint(rbsp, bspcoord_[cc[0]], bspcoord_[cc[1]], &tz1, &tx1);
+   R_ProjectPoint(rbsp->xf, bspcoord_[cc[0]], bspcoord_[cc[1]], &tz1, &tx1);
    a1 = tz1 - tx1, b1 = tz1 + tx1;
 
    // clip the front-facing span between the corners to the 90 degree view
@@ -409,13 +406,13 @@ static void R_AddLine(rbspWork_t *rbsp, seg_t *line)
    side_t *sidedef;
    boolean solid;
 
-   R_ProjectVertex(rbsp, &vertexes[SEG_UNPACK_V1(line)], &tz1, &tx1);
+   R_ProjectVertex(rbsp->xf, &vertexes[SEG_UNPACK_V1(line)], &tz1, &tx1);
    a1 = tz1 - tx1, b1 = tz1 + tx1;
 
    // v1's divide runs during the tests below
    R_PointToColumnStart(rbsp, b1, tz1);
 
-   R_ProjectVertex(rbsp, &vertexes[SEG_UNPACK_V2(line)], &tz2, &tx2);
+   R_ProjectVertex(rbsp->xf, &vertexes[SEG_UNPACK_V2(line)], &tz2, &tx2);
    a2 = tz2 - tx2, b2 = tz2 + tx2;
 
    // both vertices beyond the same frustum edge?
@@ -580,7 +577,6 @@ void R_BSP(void)
 {
    rbspWork_t rbsp;
    cliprange_t solidsegs[MAXSEGS];
-   int viewc, views;
 
    solidsegs[0].first = -2;
    solidsegs[0].last  = -1;
@@ -590,14 +586,7 @@ void R_BSP(void)
    rbsp.newend = &solidsegs[2];
    rbsp.splitspans = viewportWidth + viewportWidth/2;
 
-   viewc = vd->viewcos >> 3;
-   views = vd->viewsin >> 3;
-   rbsp.viewcs[0] = viewc;
-   rbsp.viewcs[1] = views;
-   rbsp.viewcs[2] = -views;
-   rbsp.viewcs[3] = viewc;
-   rbsp.viewntz0 = -(FixedMul(vd->viewx, viewc) + FixedMul(vd->viewy, views));
-   rbsp.viewntx0 = -(FixedMul(vd->viewy, viewc) - FixedMul(vd->viewx, views));
+   rbsp.xf = &vd->xf;
 #ifdef MARS
    rbsp.colmul = centerX;
 #endif

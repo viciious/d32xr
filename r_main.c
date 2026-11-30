@@ -60,6 +60,22 @@ __attribute__((aligned(16)))
 #endif
 viewdef_t       *vd;
 
+//
+// Sets up the view space transform used by R_BSP.
+//
+static void R_SetupViewTransform(viewtransform_t *xf, fixed_t viewx, fixed_t viewy, fixed_t viewcos, fixed_t viewsin)
+{
+	int c = viewcos >> 3;
+	int s = viewsin >> 3;
+
+	xf->cs[0] = c;
+	xf->cs[1] = s;
+	xf->cs[2] = -s;
+	xf->cs[3] = c;
+	xf->ntz0 = -(FixedMul(viewx, c) + FixedMul(viewy, s));
+	xf->ntx0 = -(FixedMul(viewy, c) - FixedMul(viewx, s));
+}
+
 VINT			framecount;		/* incremented every frame */
 
 VINT		extralight;			/* bumped light from gun blasts */
@@ -850,6 +866,7 @@ static void R_Setup (int displayplayer, sector_t **vissectors_, int16_t *planeco
 	vd->viewsin = finesine(vd->viewangle>>ANGLETOFINESHIFT);
 	vd->viewcos = finecosine(vd->viewangle>>ANGLETOFINESHIFT);
 	vd->rcpcenterx = 0xffffffffu / (unsigned)centerX;
+	R_SetupViewTransform(&vd->xf, vd->viewx, vd->viewy, vd->viewcos, vd->viewsin);
 #ifdef MARS
 	SH2_DIVU_DVSR = stretchX;
 	SH2_DIVU_DVDNTH = 0x10000;
