@@ -43,7 +43,6 @@ static boolean R_CheckBBox(rbspWork_t *rbsp, int16_t bspcoord[4]) ATTR_DATA_CACH
 static void R_Subsector(rbspWork_t *rbsp, int num) ATTR_DATA_CACHE_ALIGN;
 static void R_StoreWallRange(rbspWork_t *rbsp, int start, int stop) ATTR_DATA_CACHE_ALIGN;
 static void R_RenderBSPNode(rbspWork_t *rbsp, int bspnum, int16_t *outerbbox) ATTR_DATA_CACHE_ALIGN;
-static void R_WallEarlyPrep(rbspWork_t *rbsp, viswall_t* segl) ATTR_DATA_CACHE_ALIGN  __attribute__((noinline));
 
 #ifdef MARS
 __attribute__((aligned(4)))
@@ -63,8 +62,6 @@ static int8_t checkcoord[12][4] =
    { 2, 1, 3, 0 },
    { 0, 0, 0, 0 }
 };
-
-static sector_t emptysector = { 0, 0, -2, -2, -2 };
 
 //
 // R_ProjectVertex projects a map vertex into view space.
@@ -237,213 +234,6 @@ static boolean R_CheckBBox(rbspWork_t *rbsp, int16_t bspcoord_[4])
    return true;
 }
 
-static void R_WallEarlyPrep(rbspWork_t *rbsp, viswall_t* segl)
-{
-   line_t    *li   = rbsp->curldef;
-   side_t    *si   = rbsp->curside;
-   sector_t  *front_sector = rbsp->curfsector, *back_sector = rbsp->curbsector;
-   fixed_t    f_floorheight, f_ceilingheight;
-   fixed_t    b_floorheight, b_ceilingheight;
-   int        f_lightlevel, b_lightlevel, lightshift;
-   short      f_ceilingpic, b_ceilingpic;
-   int        b_texturemid, t_texturemid, m_texturemid;
-   short      skyhack;
-   short      actionbits;
-   int16_t    textureoffset;
-   fixed_t    rowoffset;
-   const short liflags = li->flags;
-
-   {
-      li->flags |= ML_MAPPED; // mark as seen
-
-      textureoffset = si->textureoffset & 0xfff;
-      textureoffset <<= 4; // sign extend
-      textureoffset >>= 4; // sign extend
-      // 12-bit row offset in 16.16; bits above 27 may differ from a real
-      // sign extension, but they are dropped by HEIGHT16()
-      rowoffset = ((si->textureoffset & 0xf000) << 12) | ((unsigned)si->rowoffset << 16);
-
-      f_ceilingpic    = *(int8_t *)&front_sector->ceilingpic == -1 ? -1 : front_sector->ceilingpic;
-      f_lightlevel    = front_sector->lightlevel;
-      f_floorheight   = front_sector->floorheight   - vd->viewz;
-      f_ceilingheight = front_sector->ceilingheight - vd->viewz;
-
-      segl->picnums = 0; // VRAM hack
-
-      segl->floorpicnum   = flattranslation[front_sector->floorpic];
-      if (f_ceilingpic != -1)
-      {
-          segl->ceilingpicnum = flattranslation[f_ceilingpic];
-      }
-      else
-      {
-          segl->ceilingpicnum = -1;
-      }
-      segl->m_texturenum = -1;
-
-      if (!back_sector)
-         back_sector = &emptysector;
-
-      b_ceilingpic    = *(int8_t *)&back_sector->ceilingpic == -1 ? -1 : back_sector->ceilingpic;
-      b_lightlevel    = back_sector->lightlevel;
-      b_floorheight   = back_sector->floorheight   - vd->viewz;
-      b_ceilingheight = back_sector->ceilingheight - vd->viewz;
-
-      t_texturemid = b_texturemid = m_texturemid = 0;
-      actionbits = 0;
-
-      // deal with sky ceilings (also missing in 3DO)
-      if(f_ceilingpic == -1 && b_ceilingpic == -1)
-         skyhack = true;
-      else 
-         skyhack = false;
-
-      // add floors and ceilings if the wall needs them
-      if(f_floorheight < 0 &&                                // is the camera above the floor?
-         (front_sector->floorpic != back_sector->floorpic || // floor texture changes across line?
-          f_floorheight   != b_floorheight                || // height changes across line?
-          f_lightlevel    != b_lightlevel                 || // light level changes across line?
-          b_ceilingheight == b_floorheight))                 // backsector is closed?
-      {
-         actionbits |= (AC_ADDFLOOR|AC_NEWFLOOR);
-      }
-      segl->floorheight = segl->floornewheight = HEIGHT16(f_floorheight);
-
-      if(!skyhack                                         && // not a sky hack wall
-         (f_ceilingheight > 0 || f_ceilingpic == -1)      && // ceiling below camera, or sky
-         (f_ceilingpic    != b_ceilingpic                 || // ceiling texture changes across line?
-          f_ceilingheight != b_ceilingheight              || // height changes across line?              
-          f_lightlevel    != b_lightlevel                 || // light level changes across line?
-          b_ceilingheight == b_floorheight))                 // backsector is closed?
-      {
-         if(f_ceilingpic == -1)
-            actionbits |= (AC_ADDSKY|AC_NEWCEILING);
-         else
-            actionbits |= (AC_ADDCEILING|AC_NEWCEILING);
-      }
-      segl->ceilingheight = segl->ceilingnewheight = HEIGHT16(f_ceilingheight);
-
-      segl->t_topheight = HEIGHT16(f_ceilingheight); // top of texturemap
-
-      if (!(li->sidenum[1] >= 0))
-      {
-         // single-sided line
-         if (si->midtexture > 0)
-         {
-            segl->t_texturenum = texturetranslation[si->midtexture];
-
-            // handle unpegging (bottom of texture at bottom, or top of texture at top)
-            if(liflags & ML_DONTPEGBOTTOM)
-               t_texturemid = f_floorheight + (textures[segl->t_texturenum].height << FRACBITS);
-            else
-               t_texturemid = f_ceilingheight;
-
-            t_texturemid += rowoffset;                               // add in sidedef texture offset
-            segl->t_bottomheight = HEIGHT16(f_floorheight); // set bottom height
-            actionbits |= (AC_SOLIDSIL|AC_TOPTEXTURE);                   // solid line; draw middle texture only
-         }
-      }
-      else
-      {
-         // two-sided line
-         if (si->midtexture > 0)
-         {
-            segl->m_texturenum = texturetranslation[si->midtexture];
-            if(liflags & ML_DONTPEGBOTTOM)
-            {
-               if(f_floorheight > b_floorheight)
-                  m_texturemid = f_floorheight;
-               else
-                  m_texturemid = b_floorheight;
-               m_texturemid += (textures[segl->m_texturenum].height << FRACBITS);
-            }
-            else
-            {
-               if(b_ceilingheight > f_ceilingheight)
-                  m_texturemid = f_ceilingheight;
-               else
-                  m_texturemid = b_ceilingheight;
-            }
-            m_texturemid += rowoffset; // add in sidedef texture offset
-            actionbits |= AC_MIDTEXTURE; // set bottom and top masks
-         }
-
-         // is bottom texture visible?
-         if(b_floorheight > f_floorheight)
-         {
-            if (si->bottomtexture > 0)
-            {
-               segl->b_texturenum = texturetranslation[si->bottomtexture];
-               if(liflags & ML_DONTPEGBOTTOM)
-                  b_texturemid = f_ceilingheight;
-               else
-                  b_texturemid = b_floorheight;
-
-               b_texturemid += rowoffset; // add in sidedef texture offset
-
-               segl->b_topheight = segl->floornewheight = HEIGHT16(b_floorheight);
-               segl->b_bottomheight = HEIGHT16(f_floorheight);
-               actionbits |= (AC_BOTTOMTEXTURE|AC_NEWFLOOR); // generate bottom wall and floor
-            }
-         }
-
-         // is top texture visible?
-         if(b_ceilingheight < f_ceilingheight && !skyhack)
-         {
-            if (si->toptexture > 0)
-            {
-               segl->t_texturenum = texturetranslation[si->toptexture];
-               if(liflags & ML_DONTPEGTOP)
-                  t_texturemid = f_ceilingheight;
-               else
-                  t_texturemid = b_ceilingheight + (textures[segl->t_texturenum].height << FRACBITS);
-
-               t_texturemid += rowoffset; // add in sidedef texture offset
-
-               segl->t_bottomheight = segl->ceilingnewheight = HEIGHT16(b_ceilingheight);
-               actionbits |= (AC_NEWCEILING|AC_TOPTEXTURE); // draw top texture and ceiling
-            }
-         }
-
-         // check if this wall is solid, for sprite clipping
-         if(b_floorheight >= f_ceilingheight || b_ceilingheight <= f_floorheight)
-            actionbits |= AC_SOLIDSIL;
-         else
-         {
-            if((b_floorheight >= 0 && b_floorheight > f_floorheight) ||
-               (f_floorheight < 0 && f_floorheight > b_floorheight))
-            {
-               actionbits |= AC_BOTTOMSIL; // set bottom mask
-            }
-
-            if(!skyhack)
-            {
-               if((b_ceilingheight <= 0 && b_ceilingheight < f_ceilingheight) ||
-                  (f_ceilingheight >  0 && b_ceilingheight > f_ceilingheight))
-               {
-                  actionbits |= AC_TOPSIL; // set top mask
-               }
-            }
-         }
-      }
-
-      if (vertexes[li->v1].y == vertexes[li->v2].y)
-         lightshift = -8;
-      else if (vertexes[li->v1].x == vertexes[li->v2].x)
-         lightshift = 8;
-      else
-         lightshift = 0;
-
-      // save local data to the viswall structure
-      segl->actionbits    = actionbits;
-      segl->t_texturemid  = HEIGHT16(t_texturemid);
-      segl->b_texturemid  = HEIGHT16(b_texturemid);
-      segl->m_texturemid  = HEIGHT16(m_texturemid);
-      segl->seglightlevel = (lightshift << 8) | f_lightlevel;
-      segl->uoffset       = textureoffset;
-   }
-}
-
 //
 // Store information about the clipped seg range into the viswall array.
 //
@@ -479,9 +269,11 @@ static void R_StoreWallRange(rbspWork_t *rbsp, int start, int stop)
       rw->start = start;
       rw->stop = newstop;
       rw->actionbits = 0;
+      rw->li = rbsp->curldef;
+      rw->si = rbsp->curside;
+      rw->front_sector = rbsp->curfsector;
+      rw->back_sector = rbsp->curbsector;
       vd->lastwallcmd = rw + 1;
-
-      R_WallEarlyPrep(rbsp, rw);
 
 #ifdef MARS
       Mars_R_WallNext();

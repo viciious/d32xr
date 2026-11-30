@@ -601,11 +601,20 @@ typedef struct
 
 	int8_t 		miplevels[2];
 
-	fixed_t		scalestep;		/* polar angle to start at phase1, then scalestep after phase2 */
-	fixed_t		scalefrac;
-	fixed_t		scale2;
+	union {
+		fixed_t		scalestep;		/* polar angle to start at phase1, then scalestep after phase2 */
+		line_t    	*li;
+	};
+	union {
+		fixed_t		scalefrac;
+		side_t    	*si;
+	};
+	union {
+		fixed_t		scale2;
+		sector_t  	*front_sector;
+	};
 
-	short	actionbits;
+	short		actionbits;
 	short	seglightlevel;
 
 /* */
@@ -626,7 +635,10 @@ typedef struct
 		mapvertex_t		v2;
 	};
 
-	uint16_t 	*clipbounds;
+	union {
+		uint16_t 	*clipbounds;
+		sector_t 	*back_sector;
+	};
 } viswall_t;
 
 #define	MAXWALLCMDS		165
