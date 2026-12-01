@@ -437,7 +437,7 @@ static void R_ClipVisSprite(vissprite_t *vis, unsigned short *spropening, int x1
          {
             clip = *sil++;
             top    = *opening;
-            __asm volatile ("" : "+r" (clip), "+r" (opening), "+r" (sil));
+            __asm volatile ("" : "+r" (clip), "+r" (top), "+r" (sil));
             bottom = top & 0xff;
             top = top & omark;
             if(bottom == ivph)
