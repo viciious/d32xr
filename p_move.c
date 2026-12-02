@@ -111,6 +111,63 @@ boolean PIT_CheckThing(mobj_t *thing, pmovework_t *w)
 }
 
 //
+// Check if the thing intersects a linedef
+//
+static boolean P_BoxCrossLine(line_t *ld, fixed_t testbbox[4])
+{
+   fixed_t x1, x2;
+   fixed_t lx, ly;
+   fixed_t ldx, ldy;
+   fixed_t dx1, dy1, dx2, dy2;
+   boolean side1, side2;
+   fixed_t ldbbox[4];
+
+   P_LineBBox(ld, ldbbox);
+
+   // entirely outside bounding box of line?
+   if(testbbox[BOXRIGHT ] <= ldbbox[BOXLEFT  ] ||
+      testbbox[BOXLEFT  ] >= ldbbox[BOXRIGHT ] ||
+      testbbox[BOXTOP   ] <= ldbbox[BOXBOTTOM] ||
+      testbbox[BOXBOTTOM] >= ldbbox[BOXTOP   ])
+   {
+      return false;
+   }
+
+   lx  = vertexes[ld->v1].x << FRACBITS;
+   ly  = vertexes[ld->v1].y << FRACBITS;
+   ldx = vertexes[ld->v2].x - vertexes[ld->v1].x;
+   ldy = vertexes[ld->v2].y - vertexes[ld->v1].y;
+
+   // Axis-aligned lines: the box straddles the line after 
+   // the bbox test, so the side tests below reduce to these
+   if (ldy == 0)
+      return ldx < 0 || (ldx > 0 && testbbox[BOXTOP] - ly >= FRACUNIT);
+   if (ldx == 0)
+      return ldy > 0 || testbbox[BOXRIGHT] - lx >= FRACUNIT;
+
+   if (( (ldx ^ ldy) & 0x80000000 ) == 0) /* positive */
+   {
+      x1 = testbbox[BOXLEFT ];
+      x2 = testbbox[BOXRIGHT];
+   }
+   else
+   {
+      x1 = testbbox[BOXRIGHT];
+      x2 = testbbox[BOXLEFT ];
+   }
+
+   dx1 = (x1 - lx) >> FRACBITS;
+   dy1 = (testbbox[BOXTOP] - ly) >> FRACBITS;
+   dx2 = (x2 - lx) >> FRACBITS;
+   dy2 = (testbbox[BOXBOTTOM] - ly) >> FRACBITS;
+
+   side1 = (ldy * dx1 < dy1 * ldx);
+   side2 = (ldy * dx2 < dy2 * ldx);
+
+   return (side1 != side2);
+}
+
+//
 // Check a single linedef in a blockmap cell.
 //
 // Adjusts tmfloorz and tmceilingz as lines are contacted.

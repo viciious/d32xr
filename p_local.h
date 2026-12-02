@@ -249,7 +249,6 @@ typedef struct {
 fixed_t P_AproxDistance (fixed_t dx, fixed_t dy);
 int 	P_PointOnLineSide (fixed_t x, fixed_t y, line_t *line);
 int 	P_PointOnDivlineSide (fixed_t x, fixed_t y, divline_t *line);
-boolean P_BoxCrossLine (line_t *ld, fixed_t testbbox[4]);
 
 // Side values of two vertices against a trace with a precomputed setup:
 // a = sc[0]*v->x + sc[1]*v->y + k, with sc = {tdy, -tdx, tdy, -tdx} and k
