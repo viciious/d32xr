@@ -330,10 +330,10 @@ void P_RadiusAttack (mobj_t *spot, mobj_t *source, int damage)
 	
 	if (blocklinksadjust)
 	{
-		xl /= 2;
-		xh /= 2;
-		yl /= 2;
-		yh /= 2;
+		xl >>= 1;
+		xh >>= 1;
+		yl >>= 1;
+		yh >>= 1;
 	}
 
 	for (y=yl ; y<=yh ; y++)
