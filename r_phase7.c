@@ -45,11 +45,10 @@ typedef struct localplane_s
 
 static void R_MapPlane(localplane_t* lpl, int y, int y2, const int16_t *restrict spanstart, int x2) ATTR_DATA_CACHE_ALIGN;
 static void R_MapPotatoPlane(localplane_t* lpl, int y, int y2, const int16_t *restrict spanstart, int x2) ATTR_DATA_CACHE_ALIGN;
-static void R_PlaneLoop(localplane_t* lpl) ATTR_DATA_CACHE_ALIGN;
+static void R_PlaneLoop(localplane_t* lpl) __attribute__((noinline)) ATTR_DATA_CACHE_ALIGN;
+static void R_PlaneLoopLow(localplane_t* lpl) __attribute__((noinline)) ATTR_DATA_CACHE_ALIGN;
 static void R_DrawPlanes2(void) ATTR_DATA_CACHE_ALIGN;
-
 static visplane_t* R_GetNextPlane(uint16_t *sortedvisplanes) ATTR_DATA_CACHE_ALIGN;
-
 void R_DrawPlanes(void) __attribute__((noinline));
 
 static atomic_flag pl_lock = ATOMIC_FLAG_INIT;
@@ -164,6 +163,127 @@ static void R_MapPotatoPlane(localplane_t* lpl, int y, int y2, const int16_t *re
             break;
         y += step;
     }
+}
+
+//
+// Lowres spans: determine the spans once per lowres pixel, using the union
+// of each even/odd column pair of the visplane as the opening. If the two
+// openings of a pair are disjoint, the pair is processed as two virtual
+// columns at the same x: the first one ends the spans of the previous
+// pixel as usual, the second one ends the first column's spans at the
+// current pixel (inclusive) and starts its own spans there.
+//
+static void R_PlaneLoopLow(localplane_t *lpl)
+{
+   int pl_x, pl_stopx;
+   const uint32_t *pl_openptr;
+   int t1, t2, b1, b2, pl_oldtop, pl_oldbottom;
+   unsigned v, pend;
+   int16_t spanstart[SCREENHEIGHT];
+   visplane_t* pl = lpl->pl;
+   const mapplane_fn mapplane = lpl->mapplane;
+
+   pl_x       = pl->minx & ~1;
+   pl_stopx   = (pl->maxx + 2) & ~1;
+
+   pl_openptr = (const uint32_t *)&pl->open[pl_x];
+
+   t1 = OPENMARK;
+   b1 = t1 & 0xff;
+   t1 = (unsigned)t1 >> 8;
+   v = *pl_openptr;
+
+   // pl_x stays in full resolution units (always even), so that
+   // the mapplane functions handle it exactly as before
+   do
+   {
+      int x2;
+      int e;
+
+      x2 = pl_x - 1;
+
+      if ((v >> 16) == (v & 0xffff))
+      {
+         t2 = v & 0xffff;
+         pend = 0;
+      }
+      else
+      {
+         unsigned ta, ba, tb, bb;
+
+         bb = v & 0xff;
+         tb = (v >> 8) & 0xff;
+         ba = (v >> 16) & 0xff;
+         ta = v >> 24;
+
+         if ((ta > bb + 1 || tb > ba + 1) && ta != 0xff && tb != 0xff)
+         {
+            // disjoint: first column now, second one as a virtual column
+            t2 = v >> 16;
+            pend = (v & 0xffff) | 0x10000;
+         }
+         else
+         {
+            t2 = ((tb < ta ? tb : ta) << 8) | (bb > ba ? bb : ba);
+            pend = 0;
+         }
+      }
+
+map:
+      b2 = t2 & 0xff;
+      t2 = (unsigned)t2 >> 8;
+
+      pl_oldtop = t2;
+      pl_oldbottom = b2;
+
+      // top diffs
+      e = t2 <= b1 ? t2 : b1 + 1;
+      if (t1 < e)
+      {
+        mapplane(lpl, t1, e - 1, spanstart, x2);
+        t1 = e;
+      }
+
+      // bottom diffs
+      e = b2 >= t1 ? b2 : t1 - 1;
+      if (b1 > e)
+      {
+        mapplane(lpl, b1, e + 1, spanstart, x2);
+        b1 = e;
+      }
+
+      if (pl_x == pl_stopx)
+          break;
+
+      while (t2 < t1 && t2 <= b2)
+      {
+          // top dif spanstarts
+          spanstart[t2] = pl_x;
+          ++t2;
+      }
+
+      while (b2 > b1 && b2 >= t2)
+      {
+          // bottom dif spanstarts
+          spanstart[b2] = pl_x;
+          --b2;
+      }
+
+      b1 = pl_oldbottom;
+      t1 = pl_oldtop;
+
+      if (pend)
+      {
+         t2 = pend & 0xffff;
+         pend = 0;
+         x2 = pl_x;
+         goto map;
+      }
+
+      pl_x += 2;
+      v = pl_x < pl_stopx ? *++pl_openptr : ((unsigned)OPENMARK << 16) | OPENMARK;
+   }
+   while(1);
 }
 
 //
@@ -450,7 +570,10 @@ static void R_DrawPlanes2(void)
             }
         }
 
-        R_PlaneLoop(&lpl);
+        if (lpl.lowres)
+            R_PlaneLoopLow(&lpl);
+        else
+            R_PlaneLoop(&lpl);
     }
 }
 
