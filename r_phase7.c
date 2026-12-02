@@ -301,6 +301,23 @@ static void R_DrawPlanes2(void)
     basexscale = FixedDiv(finecosine(angle), cXf);
     baseyscale = FixedDiv(finesine(angle), cXf);
 
+    lpl.x =  vd->viewx;
+    lpl.y = -vd->viewy;
+    lpl.basexscale =  basexscale;
+    lpl.baseyscale = -baseyscale;
+#ifdef MARS
+    lpl.y *= FLATSIZE;
+    lpl.baseyscale *= FLATSIZE;
+#endif
+    if (vd->fixedcolormap)
+    {
+        lpl.lightmin = lpl.lightmax = vd->fixedcolormap;
+#ifndef MARS
+        lpl.lightstep = 0;
+#endif
+        lpl.lightcoef = 0;
+    }
+
     lpl.mapplane = detailmode == detmode_potato ? R_MapPotatoPlane : R_MapPlane;
     extralight = vd->extralight;
 
@@ -333,15 +350,6 @@ static void R_DrawPlanes2(void)
 
         lpl.pl = pl;
         lpl.ds_source[0] = flatpixels[flatnum].data[0];
-        lpl.x =  vd->viewx;
-        lpl.y = -vd->viewy;
-        lpl.basexscale =  basexscale;
-        lpl.baseyscale = -baseyscale;
-
-#ifdef MARS
-        lpl.y *= FLATSIZE;
-        lpl.baseyscale *= FLATSIZE;
-#endif
 
 #if MIPLEVELS > 1
         lpl.mipsize[0] = FLATSIZE;
@@ -360,12 +368,7 @@ static void R_DrawPlanes2(void)
 #endif
         lpl.height = (unsigned)D_abs(pl->height);
 
-        if (vd->fixedcolormap)
-        {
-            lpl.lightmin = lpl.lightmax = vd->fixedcolormap;
-            lpl.lightcoef = 0;
-        }
-        else
+        if (!vd->fixedcolormap)
         {
             light = ((unsigned)pl->flatandlight>>16);
             lpl.lightmax = light;
@@ -427,24 +430,24 @@ static void R_DrawPlanes2(void)
                 lpl.lightcoef = 0;
                 lpl.lightmin = lpl.lightmax = HWLIGHT((unsigned)lpl.lightmax);
             }
-        }
 
 #ifndef MARS
-        lpl.lightstep = 0;
+            lpl.lightstep = 0;
 #endif
-        if (lpl.lightcoef != 0)
-        {
+            if (lpl.lightcoef != 0)
+            {
 #ifdef MARS
-            // async (lightcoef << 32) / (stretchX * height) in 16.16, read in R_MapPlane
-            uint64_t lr = (uint64_t)(unsigned)lpl.lightcoef * lightrcp;
-            SH2_DIVU_DVSR = lpl.height;
-            SH2_DIVU_DVDNTH = (uint32_t)(lr >> 32);
-            SH2_DIVU_DVDNTL = (uint32_t)lr;
+                // async (lightcoef << 32) / (stretchX * height) in 16.16, read in R_MapPlane
+                uint64_t lr = (uint64_t)(unsigned)lpl.lightcoef * lightrcp;
+                SH2_DIVU_DVSR = lpl.height;
+                SH2_DIVU_DVDNTH = (uint32_t)(lr >> 32);
+                SH2_DIVU_DVDNTL = (uint32_t)lr;
 #else
-            // stretchX * height in 24.8: 16.16 overflows for heights above ~150
-            fixed_t projheight = FixedMul(stretchX >> 8, lpl.height);
-            lpl.lightstep = FixedDiv(lpl.lightcoef << 8, projheight);
+                // stretchX * height in 24.8: 16.16 overflows for heights above ~150
+                fixed_t projheight = FixedMul(stretchX >> 8, lpl.height);
+                lpl.lightstep = FixedDiv(lpl.lightcoef << 8, projheight);
 #endif
+            }
         }
 
         R_PlaneLoop(&lpl);
