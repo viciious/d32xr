@@ -263,6 +263,7 @@ void EV_VerticalDoor (line_t *line, mobj_t *thing)
 	sector_t		*sec;
 	vldoor_t		*door;
 	int				side;
+	int 			special = line->special;
 	
 	side = 0;			/* only front sides can be used */
 /* */
@@ -271,7 +272,7 @@ void EV_VerticalDoor (line_t *line, mobj_t *thing)
 	pnum = thing->type == MT_PLAYER ? thing->player - 1 : 0;
 	player = thing->type == MT_PLAYER ? &players[pnum] : NULL;
 
-	switch(line->special)
+	switch(special)
 	{
 		case 26:		/* Blue Card Lock */
 		case 32:
@@ -320,7 +321,7 @@ void EV_VerticalDoor (line_t *line, mobj_t *thing)
 	door = SPTR_TO_LPTR(sec->specialdata);
 	if (door)
 	{
-		switch(line->special)
+		switch(special)
 		{
 			case	1:		/* ONLY FOR "RAISE" DOORS, NOT "OPEN"s */
 			case	26:		/* BLUE CARD */
@@ -339,22 +340,6 @@ void EV_VerticalDoor (line_t *line, mobj_t *thing)
 		}
 	}
 
-	/* for proper sound */
-	switch(line->special)
-	{
-		case 117:	/* BLAZING DOOR RAISE */
-		case 118:	/* BLAZING DOOR OPEN */
-			P_MoverSound(&door->m,sfx_bdopn);
-			break;
-		case 1:		/* NORMAL DOOR SOUND */
-		case 31:
-			P_MoverSound(&door->m,sfx_doropn);
-			break;
-		default:	/* LOCKED DOOR SOUND */
-			P_MoverSound(&door->m,sfx_doropn);
-			break;
-	}
-
 	/* */
 	/* new door thinker */
 	/* */
@@ -366,7 +351,7 @@ void EV_VerticalDoor (line_t *line, mobj_t *thing)
 	door->direction = 1;
 	door->speed = VDOORSPEED;
 	door->topwait = VDOORWAIT;
-	switch(line->special)
+	switch(special)
 	{
 		case 1:
 		case 26:
@@ -389,6 +374,22 @@ void EV_VerticalDoor (line_t *line, mobj_t *thing)
 			door->type = blazeOpen;
 			line->special = 0;
 			door->speed = VDOORSPEED * 4;
+			break;
+	}
+
+	/* for proper sound */
+	switch(special)
+	{
+		case 117:	/* BLAZING DOOR RAISE */
+		case 118:	/* BLAZING DOOR OPEN */
+			P_MoverSound(&door->m,sfx_bdopn);
+			break;
+		case 1:		/* NORMAL DOOR SOUND */
+		case 31:
+			P_MoverSound(&door->m,sfx_doropn);
+			break;
+		default:	/* LOCKED DOOR SOUND */
+			P_MoverSound(&door->m,sfx_doropn);
 			break;
 	}
 
