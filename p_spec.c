@@ -817,7 +817,7 @@ void P_UpdateSpecials (void)
 				textureoffset <<= 4;
 				textureoffset += 1<<4;
 				textureoffset >>= 4;
-				textureoffset |= rowoffset;
+				textureoffset = (textureoffset & 0x0fff) | rowoffset;
 				side->textureoffset = textureoffset;
 				break;
 
