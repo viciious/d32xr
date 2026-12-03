@@ -335,14 +335,14 @@ int P_TouchSpecialThing2 (mobj_t *special, mobj_t *toucher)
 		if (!P_GivePower (player, pw_invulnerability))
 			return -1;
 		player->message = "Invulnerability!";
-		break;
+		return sfx_getpow;
 	case SPR_PSTR:
 		if (!P_GivePower (player, pw_strength))
 			return -1;
 		player->message = "Berserk!";
 		if (player->readyweapon != wp_fist)
 			player->pendingweapon = wp_fist;
-		break;
+		return sfx_getpow;
 	case SPR_PINS:
 		if (!P_GivePower (player, pw_invisibility))
 			return -1;
@@ -352,17 +352,17 @@ int P_TouchSpecialThing2 (mobj_t *special, mobj_t *toucher)
 		if (!P_GivePower (player, pw_ironfeet))
 			return -1;
 		player->message = "Radiation Shielding Suit";
-		break;
+		return sfx_getpow;
 	case SPR_PMAP:
 		if (!P_GivePower (player, pw_allmap))
 			return -1;
 		player->message = "Computer Area Map";
-		break;
+		return sfx_getpow;
 	case SPR_PVIS:
 		if (!P_GivePower (player, pw_infrared))
 			return -1;
 		player->message = "Light Amplification Visor";
-		break;
+		return sfx_getpow;
 	default:
 		I_Error ("P_SpecialThing: Unknown gettable thing");
 	}
