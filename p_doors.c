@@ -339,6 +339,22 @@ void EV_VerticalDoor (line_t *line, mobj_t *thing)
 		}
 	}
 
+	/* for proper sound */
+	switch(line->special)
+	{
+		case 117:	/* BLAZING DOOR RAISE */
+		case 118:	/* BLAZING DOOR OPEN */
+			P_MoverSound(&door->m,sfx_bdopn);
+			break;
+		case 1:		/* NORMAL DOOR SOUND */
+		case 31:
+			P_MoverSound(&door->m,sfx_doropn);
+			break;
+		default:	/* LOCKED DOOR SOUND */
+			P_MoverSound(&door->m,sfx_doropn);
+			break;
+	}
+
 	/* */
 	/* new door thinker */
 	/* */
@@ -381,22 +397,6 @@ void EV_VerticalDoor (line_t *line, mobj_t *thing)
 	/* */
 	door->topheight = P_FindLowestCeilingSurrounding(sec);
 	door->topheight -= 4*FRACUNIT;
-
-	/* for proper sound */
-	switch(line->special)
-	{
-		case 117:	/* BLAZING DOOR RAISE */
-		case 118:	/* BLAZING DOOR OPEN */
-			P_MoverSound(&door->m,sfx_bdopn);
-			break;
-		case 1:		/* NORMAL DOOR SOUND */
-		case 31:
-			P_MoverSound(&door->m,sfx_doropn);
-			break;
-		default:	/* LOCKED DOOR SOUND */
-			P_MoverSound(&door->m,sfx_doropn);
-			break;
-	}
 }
 
 /*================================================================== */
