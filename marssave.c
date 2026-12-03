@@ -197,6 +197,7 @@ static void SaveOptions(void)
 	so.sfxvolume = sfxvolume;
 	so.musicvolume = musicvolume;
 	so.musictype = musictype;
+	so.ticsperframe = ticsperframe;
 	so.alwaysrun = alwaysrun;
 	so.strafebtns = strafebtns;
 	so.anamorphic = anamorphicview;
