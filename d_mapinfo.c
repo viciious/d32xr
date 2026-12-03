@@ -287,8 +287,10 @@ static void G_AddMapinfoKey(char* key, char* value, dworkmapinfo_t* mi)
 			if (p)
 			{
 				pp = D_strchr(p + 1, ' ');
-				if (pp) *pp = '\0';
-				pp = skipspaces(pp + 1);
+				if (pp) {
+					*pp = '\0';
+					pp = skipspaces(pp + 1);
+				}
 			}
 
 			mi->lumpName = stripquote(p);
@@ -500,7 +502,7 @@ dmapinfo_t **G_LoadMaplist(int *pmapcount, dgameinfo_t* gi)
 	const char* section = NULL, * ptr;
 	int mapcount, i;
 	dmapinfo_t** maplist;
-	char tmpbuf[5000];
+	char tmpbuf[7000];
 
 	G_ClearGameInfo(gi);
 
