@@ -525,7 +525,7 @@ void R_SetTextureData(texture_t *tex, uint8_t *start, int size, boolean skiphead
 	int j;
 	int mipcount = 1;
 	int w = tex->width, h = tex->height;
-	jagobj_t *header;
+	jagobj_t *header = NULL;
 	uint8_t *data = skipheader ? R_SkipJagObjHeader(start, size, w, h, &header) : start;
 	uint8_t *end = start + size;
 #if MIPLEVELS > 1
