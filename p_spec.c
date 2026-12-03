@@ -1035,7 +1035,7 @@ done_speciallist:
 	/*	Init other misc stuff */
 	/* */
 	D_memset(activeceilings, 0, sizeof(*activeceilings)*MAXCEILINGS);
-	D_memset(activeplats, 0, sizeof(*activeplats)*MAXCEILINGS);
+	D_memset(activeplats, 0, sizeof(*activeplats)*MAXPLATS);
 	for (i = 0;i < MAXBUTTONS;i++)
 		D_memset(&buttonlist[i],0,sizeof(button_t));
 }
