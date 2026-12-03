@@ -129,6 +129,9 @@ static void R_EvictFromTexCache(void* ptr, void* userp)
 	texcacheblock_t* entry = ptr;
 	r_texcache_t *c = userp;
 
+	if (entry->maxlifecount < 0)
+		return; // locked
+
 	if (entry->pixels < c->reqcount_le)
 		if (entry->lifecount != entry->maxlifecount)
 			entry->lifecount = 0;
@@ -144,6 +147,8 @@ static void R_EvictFromTexCache(void* ptr, void* userp)
 static void R_AgeTexCacheEntries(void* ptr, void* userp)
 {
 	texcacheblock_t* entry = ptr;
+	if (entry->maxlifecount < 0)
+		return; // locked
 	entry->lifecount--;
 	if (entry->lifecount < 0)
 		entry->lifecount = 0;
@@ -177,10 +182,11 @@ void R_AddToTexCache(r_texcache_t* c, int id, int pixels, void **userp, int life
 	const int pad = 16;
 	void* data, * lumpdata;
 	texcacheblock_t* entry, **ref;
+	const boolean locked = lifecount < 0;
 
 	if (!c || !c->zone)
 		return;
-	if (debugmode == DEBUGMODE_NOTEXCACHE)
+	if (debugmode == DEBUGMODE_NOTEXCACHE && !locked)
 		return;
 
 	size = pixels + sizeof(texcacheblock_t) + 36;
@@ -238,7 +244,7 @@ retry:
 	*ref = entry;
 
 	D_memcpy(data, lumpdata, pixels);
-	if (debugmode == DEBUGMODE_TEXCACHE)
+	if (debugmode == DEBUGMODE_TEXCACHE && !locked)
 	{
 		int c = id & 15;
 		if (c == 15) c--;
@@ -261,6 +267,31 @@ static void R_ForceEvictFromTexCache(void* ptr, void* userp)
 	texcacheblock_t* entry = ptr;
 	r_texcache_t* c = userp;
 
+	if (entry->maxlifecount < 0) {
+		c->numlocked++;
+		return;
+	}
+
+	*entry->userp = entry->userpold;
+	Z_Free2(c->zone, entry);
+}
+
+/*
+================
+=
+= R_EvictTexCacheEntry
+=
+= Frees a single entry by its data pointer, locked or not
+=
+=================
+*/
+void R_EvictTexCacheEntry(r_texcache_t* c, void *data)
+{
+	texcacheblock_t *entry;
+
+	if (R_InTexCache(c, data) != 1)
+		return;
+	entry = *(texcacheblock_t **)(((uintptr_t)data - 4) & ~3);
 	*entry->userp = entry->userpold;
 	Z_Free2(c->zone, entry);
 }
@@ -276,8 +307,12 @@ void R_ClearTexCache(r_texcache_t* c)
 {
 	if (!c || !c->zone)
 		return;
+	c->numlocked = 0;
 	Z_ForEachBlock(c->zone, &R_ForceEvictFromTexCache, c);
-	Z_InitZone(c->zone, c->zonesize);
+	// Z_Free2 has already merged the freed blocks, only reset
+	// the zone if no locked entries survived
+	if (!c->numlocked)
+		Z_InitZone(c->zone, c->zonesize);
 }
 
 typedef struct {

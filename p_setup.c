@@ -2,6 +2,7 @@
 
 #include "doomdef.h"
 #include "p_local.h"
+#include "r_local.h"
 #include "mars.h"
 
 #define MAX_AUX_TEXTURES 32
@@ -40,6 +41,8 @@ SPTR		*blocklinks;			/* for thing chains */
 const boolean		blocklinksadjust = 1;
 
 byte		*rejectmatrix;			/* for fast sight rejection */
+unsigned	rejectsize;				/* bytes of the (possibly truncated) table */
+char		rejectupload;			/* frames left to upload the table to VRAM */
 
 VINT 		segspage = -1;
 
@@ -671,21 +674,53 @@ void P_LoadSideDefs (int lump)
 void P_LoadRejectMatrix (int lump)
 {
 	int i, j;
-	uint8_t *data, *out;
-	int outsize;
-	unsigned outbit, outbyte;
+	uint8_t *data, *end, *out, *temp;
+	unsigned maxsize;
+	unsigned outbit, acc, fullsize;
 
-	// compress the reject table, assuming it is symmetrical
-	outsize = (numsectors + 1) * numsectors / 2;
-	outsize = (outsize + 7) / 8;
-
-	rejectmatrix = Z_Malloc (outsize,PU_LEVEL);
-	D_memset(rejectmatrix, 0, outsize);
 	data = W_GetLumpData(lump);
 
-	outbit = 1;
-	outbyte = 0;
+	// compress the reject table, assuming it is symmetrical
+	fullsize = (numsectors + 1) * numsectors / 2;
+	fullsize = (fullsize + 7) / 8;
+
+	rejectupload = 0;
+	rejectsize = 0;
+	rejectmatrix = NULL;
+
+	temp = data;
+	maxsize = fullsize;
+	if (maxsize > MAX_REJECT_SIZE) {
+		maxsize = MAX_REJECT_SIZE;
+	}
+
+	while (maxsize) {
+		R_AddToTexCache(&r_texcache, 0, maxsize, (void **)&temp,
+			CACHE_FRAMES_LOCKED, "REJECT ");
+		if (data != temp) {
+			rejectupload = 2;
+			break;
+		}
+		maxsize >>= 1;
+	}
+
+	// no room in the texture cache: go without the reject table,
+	// with rejectsize == 0 all sight checks pass it
+	if (rejectupload == 0) {
+		return;
+	}
+
+	// build it in a temp buffer, truncated to whatever fits in VRAM:
+	// sight checks past the end of the table always pass.
+	// P_StageRejectMatrix copies it to the texture cache
+	rejectsize = maxsize;
+	rejectmatrix = temp;
+
 	out = rejectmatrix;
+	end = rejectmatrix + rejectsize;
+
+	acc = 0;
+	outbit = 1;
 
 	for (i = 0; i < numsectors; i++) {
 		unsigned k = i*numsectors;
@@ -695,9 +730,7 @@ void P_LoadRejectMatrix (int lump)
 			unsigned bytenum = (k + j) / 8;
 
 			if (data[bytenum] & bit)
-			{
-				out[outbyte] |= outbit;
-			}
+				acc |= outbit;
 
 			bit <<= 1;
 			if (bit > 0xff) {
@@ -706,11 +739,41 @@ void P_LoadRejectMatrix (int lump)
 
 			outbit <<= 1;
 			if (outbit > 0xff) {
-				outbyte++;
+				*out++ = acc;
+				if (out == end)
+					return;
+				acc = 0;
 				outbit = 1;
 			}
 		}
 	}
+
+	if (outbit != 1)
+		*out = acc;
+}
+
+/*
+=================
+=
+= P_UploadRejectMatrix
+=
+= Called once per frame from P_Drawer while rejectupload > 0, each
+= call writes to a different framebuffer
+=
+=================
+*/
+void P_UploadRejectMatrix (void)
+{
+	int vsize;
+	byte *vram = I_ReservedVRAM(&vsize);
+
+	D_memcpy(vram, rejectmatrix, rejectsize);
+	if (--rejectupload > 0)
+		return;
+
+	// both framebuffers have the table now, release the RAM copy
+	R_EvictTexCacheEntry(&r_texcache, rejectmatrix);
+	rejectmatrix = vram;
 }
 
 /*
@@ -986,7 +1049,6 @@ D_printf ("P_SetupLevel(%s,%i)\n",lumpname,skill);
 	P_LoadSubsectors (lumpnum+ML_SSECTORS);
 	P_LoadNodes (lumpnum+ML_NODES);
 	P_LoadSectors (lumpnum+ML_SECTORS);
-	P_LoadRejectMatrix (lumpnum+ML_REJECT);
 	P_LoadBlockMap (lumpnum+ML_BLOCKMAP);
 
 	validcount = Z_Malloc((numlines + 1) * sizeof(*validcount), PU_LEVEL);
@@ -1105,48 +1167,6 @@ D_printf ("P_SetupLevel(%s,%i)\n",lumpname,skill);
 		}
 	}
 
-	W_LoadPWAD(PWAD_NONE);
-
-	if (havesky && !skytexturep) {
-		int skytexture = W_CheckNumForName(sky);
-		if (skytexture == -1) {
-			sky = "SKY1";
-			skytexture = W_CheckNumForName(sky);
-		}
-
-		if (skytexture != -1) {
-			int ls;
-			int sw;
-
-			if (W_IsCompressed(skytexture))
-			{
-				skytexturep = Z_Malloc (W_LumpLength(skytexture),PU_LEVEL);
-				W_ReadLump(skytexture, skytexturep);
-			}
-			else
-				skytexturep = W_GetRawLumpData(skytexture);
-
-			ls = W_LumpLength(skytexture);
-			for (sw = 256; sw <= maxskywidth; sw <<= 1) {
-				skytexturep = R_SkipJagObjHeader(skytexturep, ls, sw, 128, &skyheader);
-				if (skyheader) {
-					break;
-				}
-			}
-		}
-	}
-
-	skytexture.width = 256;
-	skytexture.height = 128;
-	skytexture.depth = 3;
-	if (skyheader) {
-		skytexture.width = BIGSHORT(skyheader->width);
-		skytexture.depth = BIGSHORT(skyheader->depth);
-	}
-	skydata = (inpixel_t *)skytexturep;
-
-	R_FixupTextures();
-
 /* */
 /* if deathmatch, randomly spawn the active players */
 /* */
@@ -1189,7 +1209,54 @@ extern byte *debugscreen;
 	gamezonemargin = DEFAULT_GAME_ZONE_MARGIN;
 	if (havebossspit)
 		gamezonemargin *= 2;
+
 	R_SetupLevel(gamezonemargin);
+
+	P_LoadRejectMatrix (lumpnum+ML_REJECT);
+
+	W_LoadPWAD(PWAD_NONE);
+
+	if (havesky && !skytexturep) {
+		int skytexture = W_CheckNumForName(sky);
+		if (skytexture == -1) {
+			sky = "SKY1";
+			skytexture = W_CheckNumForName(sky);
+		}
+
+		if (skytexture != -1) {
+			int ls;
+			int sw;
+
+			if (W_IsCompressed(skytexture))
+			{
+				int length = W_LumpLength(skytexture);
+				uint8_t *temp = (uint8_t *)I_TempBuffer(length);
+				R_AddToTexCache(&r_texcache, 0, W_LumpLength(skytexture), (void **)&temp,
+					CACHE_FRAMES_LOCKED, "SKY     ");
+				skytexturep = temp;
+				W_ReadLump(skytexture, skytexturep);
+			}
+			else
+				skytexturep = W_GetRawLumpData(skytexture);
+
+			ls = W_LumpLength(skytexture);
+			for (sw = 256; sw <= maxskywidth; sw <<= 1) {
+				skytexturep = R_SkipJagObjHeader(skytexturep, ls, sw, 128, &skyheader);
+				if (skyheader) {
+					break;
+				}
+			}
+		}
+	}
+
+	skytexture.width = 256;
+	skytexture.height = 128;
+	skytexture.depth = 3;
+	if (skyheader) {
+		skytexture.width = BIGSHORT(skyheader->width);
+		skytexture.depth = BIGSHORT(skyheader->depth);
+	}
+	skydata = (inpixel_t *)skytexturep;
 
 #ifdef MARS
 	Mars_CommSlaveClearCache();

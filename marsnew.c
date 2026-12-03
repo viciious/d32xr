@@ -79,7 +79,9 @@ extern int ticstart;
 
 // framebuffer start is after line table AND a single blank line
 static pixel_t* framebuffer = (pixel_t*)(&MARS_FRAMEBUFFER + 0x100);
-static pixel_t *framebufferend = (pixel_t*)(&MARS_FRAMEBUFFER + 0x10000);
+// the top MAX_REJECT_SIZE bytes of each framebuffer are reserved (reject table),
+// I_TempBuffer and the per-frame work buffer must stay below them
+static pixel_t *framebufferend = (pixel_t*)((byte *)(&MARS_FRAMEBUFFER + 0x10000) - MAX_REJECT_SIZE);
 
 static jagobj_t* jo_stbar;
 static VINT jo_stbar_height;
@@ -850,15 +852,16 @@ byte *I_TempBuffer (int size)
 	byte *w = (byte *)framebuffer;
 	volatile int *p = (volatile int*)w, *p_end = (volatile int*)framebufferend;
 
-	size = (size + 3) / 4; // size in longs
+	size = (unsigned)(size + 3) / 4; // size in longs
 	if (p_end > p + size) {
 		p_end = p + size;
 	}
 
 	// clear the buffer so the fact that 32x ignores 0-byte writes goes unnoticed
 	// the buffer cannot be re-used without clearing it again though
-	while (p < p_end)
-		*p++ = 0;
+	do {
+		*p = 0;
+	} while (++p < p_end);
 
 	return w;
 }
@@ -885,6 +888,19 @@ byte *I_AllocWorkBuffer(int size)
 	workbuf_high = b + size;
 	Mars_SetStringBufferOffset((uintptr_t)workbuf_high - (uintptr_t)framebuffer);
 	return b;
+}
+
+byte *I_ReservedVRAM(int *size)
+{
+	int i;
+	volatile short *p = (volatile short *)framebufferend;
+
+	for (i = 0; i < MAX_REJECT_SIZE/2; i++) {
+		*p++ = 0;
+	}
+
+	*size = MAX_REJECT_SIZE;
+	return (byte *)framebufferend;
 }
 
 pixel_t	*I_FrameBuffer (void)

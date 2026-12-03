@@ -376,6 +376,11 @@ static boolean PS_RejectCheckSight(mobj_t *t1, mobj_t *t2)
    pnum -= (unsigned)(s1 * (s1 + 1)) >> 1; // s1 >= 0: plain shift, no signed-divide fixup
    bytenum = pnum >> 3;
 
+   if ((unsigned)bytenum >= rejectsize)
+   {
+      return true; // past the end of the truncated table
+   }
+
 #ifdef MARS
    bitnum = pnum & 7;
    __asm volatile(

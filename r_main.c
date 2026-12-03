@@ -19,7 +19,7 @@ boolean lowres = false;
 VINT detailmode;
 
 VINT anamorphicview = 0;
-VINT initmathtables = 2;
+char initmathtables = 2;
 
 drawcol_t drawcol;
 drawcol_t drawfuzzcol;
@@ -705,6 +705,8 @@ nocache:
 
 void R_SetupLevel(int gamezonemargin)
 {
+	R_FixupTextures();
+
 	R_SetupTextureCaches(gamezonemargin);
 
 	R_SetViewportSize(viewportNum);
@@ -1070,7 +1072,7 @@ static void R_Setup (int displayplayer, sector_t **vissectors_, int16_t *planeco
 	vd->columncache[1] = (uint8_t*)tempbuf;
 	tempbuf += sizeof(uint8_t) * COLUMN_CACHE_SIZE * 2 / sizeof(*tempbuf);
 
-	//I_Error("%d", ((uint16_t *)I_FrameBuffer() + 64*1024-0x100 - tempbuf) * 2);
+	//I_Error("%d", ((uint16_t *)I_ReservedVRAM(&i) - tempbuf) * 2);
 
 	I_SetThreadLocalVar(DOOMTLS_FRAMEBUFFER, viewportbuffer);
 	I_SetThreadLocalVar(DOOMTLS_COLUMNCACHE, vd->columncache[0]);

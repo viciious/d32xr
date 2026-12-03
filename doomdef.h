@@ -774,6 +774,10 @@ byte *I_WorkBuffer (void);
 void I_FreeWorkBuffer(void);
 byte *I_AllocWorkBuffer(int size);
 
+/* VRAM area at the same address in both framebuffers, untouched by the work/temp buffers */
+#define MAX_REJECT_SIZE 0x2800
+byte *I_ReservedVRAM(int *size);
+
 pixel_t *I_FrameBuffer (void);
 pixel_t* I_OverwriteBuffer(void);
 
@@ -1381,7 +1385,7 @@ typedef enum
 
 extern VINT debugmode;
 extern char clearscreen;
-extern VINT initmathtables;
+extern char initmathtables;
 
 extern VINT COLOR_BLACK;
 extern VINT COLOR_WHITE;

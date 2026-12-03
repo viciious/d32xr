@@ -549,6 +549,9 @@ void P_Drawer (void)
 		initmathtables--;
 	}
 
+	if (rejectupload)
+		P_UploadRejectMatrix();
+
 	/* view the guy you are playing */
 	R_RenderPlayerView(consoleplayer);
 	/* view the other guy in split screen mode */

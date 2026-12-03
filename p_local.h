@@ -392,6 +392,9 @@ void P_CheckSights (void);
 */
 
 extern	byte		*rejectmatrix;			/* for fast sight rejection */
+extern	unsigned	rejectsize;
+extern	char		rejectupload;
+void P_UploadRejectMatrix (void);
 extern	short		*blockmaplump;		/* offsets in blockmap are from here */
 extern	VINT		bmapwidth, bmapheight;	/* in mapblocks */
 extern	fixed_t		bmaporgx, bmaporgy;		/* origin of block map */

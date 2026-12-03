@@ -346,7 +346,6 @@ void	R_SetDrawFuncs(boolean finale);
 void 	R_SetTextureData(texture_t *tex, uint8_t *start, int size, boolean skipheader);
 void 	R_SetFlatData(int f, uint8_t *start, int size);
 void	R_ClearTextures(void);
-void	R_FixupTextures(void);
 void	R_SetupLevel(int gamezonemargin);
 void 	R_EnableLowResMode(boolean enable);
 
@@ -508,6 +507,7 @@ typedef struct
 {
 	int reqcount_le;
 	int reqfreed;
+	int numlocked;
 
 	int zonesize;
 	void* zone;
@@ -526,11 +526,13 @@ extern r_texcache_t r_texcache;
 
 #define CACHE_FRAMES_WALLS 3
 #define CACHE_FRAMES_FLATS 3
+#define CACHE_FRAMES_LOCKED -1 /* never aged or evicted, freed by R_EvictTexCacheEntry */
 
 void R_InitTexCache(r_texcache_t* c);
 void R_InitTexCacheZone(r_texcache_t* c, int zonesize);
 void R_AddToTexCache(r_texcache_t* c, int id, int pixels, void **userp, int lifecount, const char *name);
 void R_ClearTexCache(r_texcache_t* c);
+void R_EvictTexCacheEntry(r_texcache_t* c, void *data);
 int R_InTexCache(r_texcache_t* c, void *p) ATTR_DATA_CACHE_ALIGN;
 boolean R_TouchIfInTexCache(r_texcache_t* c, void *p);
 void R_PostTexCacheFrame(r_texcache_t* c);
