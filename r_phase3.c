@@ -10,11 +10,11 @@
 
 static atomic_flag spr_lock = ATOMIC_FLAG_INIT;
 
-static void R_PrepMobj(mobj_t* thing) ATTR_DATA_CACHE_ALIGN;
-static void R_PrepPSprite(pspdef_t* psp) ATTR_DATA_CACHE_ALIGN;
-void R_SpritePrep(void) ATTR_DATA_CACHE_ALIGN __attribute__((noinline));
-static void R_PSpritePrep(void) ATTR_DATA_CACHE_ALIGN;
-static void R_SortSprites(void) ATTR_DATA_CACHE_ALIGN __attribute__((noinline));
+static void R_PrepMobj(mobj_t* thing);
+static void R_PrepPSprite(pspdef_t* psp);
+void R_SpritePrep(void) __attribute__((noinline));
+static void R_PSpritePrep(void);
+static void R_SortSprites(void) __attribute__((noinline));
 
 #define R_LockSpr() do { while (atomic_flag_test_and_set(&spr_lock)); } while(0)
 #define R_UnlockSpr() do { atomic_flag_clear(&spr_lock); } while(0)

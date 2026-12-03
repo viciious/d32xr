@@ -24,12 +24,12 @@ typedef struct
 
 static sector_t emptysector = { 0, 0, -2, -2, -2 };
 
-static void R_WallEarlyPrep(viswall_t* segl, wallprev_t *prev) ATTR_DATA_CACHE_ALIGN;
-static void R_WallDirection(int ex, int ey, fixed_t *pcos, fixed_t *psin) ATTR_DATA_CACHE_ALIGN;
-static void R_WallLatePrep(viswall_t* wc, wallprev_t *prev) ATTR_DATA_CACHE_ALIGN;
+static void R_WallEarlyPrep(viswall_t* segl, wallprev_t *prev);
+static void R_WallDirection(int ex, int ey, fixed_t *pcos, fixed_t *psin);
+static void R_WallLatePrep(viswall_t* wc, wallprev_t *prev);
 // the empty asm fence in R_SegLoop helps gcc produce less silly SH2 assembler code
-static void R_SegLoop(viswall_t* segl, unsigned short *restrict clipbounds) ATTR_DATA_CACHE_ALIGN;
-void R_WallPrep(void) ATTR_DATA_CACHE_ALIGN __attribute__((noinline));
+static void R_SegLoop(viswall_t* segl, unsigned short *restrict clipbounds);
+void R_WallPrep(void) __attribute__((noinline));
 
 //
 // Get distance to point in 3D projection
