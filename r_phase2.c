@@ -303,7 +303,6 @@ static void R_WallLatePrep(viswall_t* wc, wallprev_t *prev)
     const mapvertex_t *verts = vertexes;
     const boolean newseg = seg != prev->seg;
 
-    // this is essentially R_StoreWallRange
     if (newseg)
     {
         fixed_t      rw_offset, dx, dy;
@@ -379,8 +378,6 @@ static void R_WallLatePrep(viswall_t* wc, wallprev_t *prev)
     SH2_DIVU_DVSR = rw_distance;           // set 32-bit divisor
     SH2_DIVU_DVDNTH = stretchX>>FRACBITS;  // high long of 64-bit dividend
     SH2_DIVU_DVDNTL = stretchX<<FRACBITS;  // low long, starts the divide
-#else
-    invdist = FixedDiv(stretchX, rw_distance);
 #endif
 
     // Texture column = uoffset + u(x) * iscale(x), iscale(x) = 1 / scale(x)
@@ -429,7 +426,10 @@ static void R_WallLatePrep(viswall_t* wc, wallprev_t *prev)
 
 #ifdef MARS
     invdist = SH2_DIVU_DVDNTL;             // get 32-bit quotient (stalls if not done)
+#else
+    invdist = FixedDiv(stretchX, rw_distance);
 #endif
+
     // the divide saturates when rw_distance is ~0 (standing on the line);
     // clamp so the scale (up to ~1.42 * invdist) can't overflow
     if ((unsigned)invdist > 0x50000000)
