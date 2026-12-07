@@ -220,10 +220,11 @@ angle_t R_PointToAngle (fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2)
 ==============
 */
 
-struct subsector_s *R_PointInSubsector2 (fixed_t x, fixed_t y, int nodenum)
+struct subsector_s *R_PointInSubsector (fixed_t x, fixed_t y)
 {
 	node_t	*node;
 	int		side;
+	int 	nodenum = numnodes-1;
 	
 	if (!numnodes)				/* single subsector is a special case */
 		return subsectors;

@@ -494,7 +494,7 @@ void P_LineAttack (lineattack_t *la, mobj_t *t1, angle_t angle, fixed_t distance
 					return;		/* it's a sky hack wall */
 		}
 				
-		P_SpawnPuff2 (shootx2,shooty2,shootz2,distance, R_PointInSubsector2(shootx2, shooty2, la->firstsplit));
+		P_SpawnPuff2 (shootx2,shooty2,shootz2,distance, R_PointInSubsector(shootx2, shooty2));
 	}
 }
  
