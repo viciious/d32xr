@@ -152,7 +152,7 @@ static boolean P_ChangeSector (sector_t *sector, boolean crunch, fixed_t *secbbo
 	int			i;
 	changetest_t ct;
 	fixed_t 	block;
-	VINT 		blockbox[4];
+	int  		blockbox[4];
 
 	/* force next sound to reflood */
 	for (i=0 ; i<MAXPLAYERS ; i++)
@@ -190,10 +190,10 @@ static boolean P_ChangeSector (sector_t *sector, boolean crunch, fixed_t *secbbo
 
 	if (blocklinksadjust)
 	{
-		blockbox[BOXLEFT] /= 2;
-		blockbox[BOXRIGHT] /= 2;
-		blockbox[BOXBOTTOM] /= 2;
-		blockbox[BOXTOP] /= 2;
+		blockbox[BOXLEFT] >>= 1;
+		blockbox[BOXRIGHT] >>= 1;
+		blockbox[BOXBOTTOM] >>= 1;
+		blockbox[BOXTOP] >>= 1;
 	}
 
 	for (x=blockbox[BOXLEFT] ; x<= blockbox[BOXRIGHT] ; x++)
