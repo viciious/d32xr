@@ -363,6 +363,9 @@ static void R_SetupDrawTexture(drawtex_t *drawtex, texture_t *tex,
     drawtex->maxmip = 0;
 #endif
 
+    if (drawtex->mip[0].tex == tex)
+        return;
+
     mipwidth = width;
     mipheight = height;
     j = 0;
