@@ -623,9 +623,46 @@ post_draw:
             short *restrict src = (short *)segl->clipbounds + segl->start;
             short *restrict dst = (short *)clipbounds + segl->start;
 
+#ifdef MARS
+            unsigned n = (w + 3) >> 2;
+            unsigned tmp, dispatch = ((4 - (w & 3)) & 3) * 8;
+            __asm volatile(
+                "braf %[dispatch]\n\t"
+                "0:\n\t"
+                ".align 2\n\t"
+
+                "mov.w @%[src],%[tmp]\n\t"
+                "add #2,%[src]\n\t"
+                "mov.w %[tmp],@%[dst]\n\t"
+                "add #2,%[dst]\n\t"
+
+                "mov.w @%[src],%[tmp]\n\t"
+                "add #2,%[src]\n\t"
+                "mov.w %[tmp],@%[dst]\n\t"
+                "add #2,%[dst]\n\t"
+
+                "mov.w @%[src],%[tmp]\n\t"
+                "add #2,%[src]\n\t"
+                "mov.w %[tmp],@%[dst]\n\t"
+                "add #2,%[dst]\n\t"
+
+                "mov.w @%[src],%[tmp]\n\t"
+                "add #2,%[src]\n\t"
+                "mov.w %[tmp],@%[dst]\n\t"
+                "dt %[n]\n\t"
+
+                "bf/s 0b\n\t"
+                "add #2,%[dst]\n\t"
+
+                : [dst] "+&r"(dst), [src] "+&r"(src), [n] "+&r"(n), [tmp] "=&r"(tmp)
+                : [dispatch] "r"(dispatch)
+                : "memory"
+            );
+#else
             do {
                 *dst = *src, src++, dst++;
             } while (--w);
+#endif
         }
     }
 
