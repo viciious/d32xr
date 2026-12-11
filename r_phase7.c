@@ -69,21 +69,23 @@ static void R_MapPlane(localplane_t* lpl, int y, int y2, const int16_t *restrict
 {
     const int lowres = lpl->lowres;
     int step = 1, n = y2 - y + 1;
-    int lightv, lightdv;
+    int lightfrac = lpl->lightmax;
 #ifdef MARS
-    const int lightstep = SH2_DIVU_DVDNTL;
+    int lightstep = SH2_DIVU_DVDNTL;
 #else
-    const int lightstep = lpl->lightstep;
+    int lightstep = lpl->lightstep;
 #endif
 
     if (y > y2)
         step = -1, n = y - y2 + 1;
 
-    // lightcoef / distance == lightcoef * (2 * abs(y-centerY)+1) / stretchWidth, linear
-    lightv = (y - centerY) * lightstep + (lightstep >> 1);
-    lightdv = lightstep;
-    if (step < 0)
-        lightdv = -lightdv;
+    // A plane never straddles the horizon, so the sign of (y - centerY) is
+    // constant over the whole range
+    if (lpl->lightcoef != 0)
+    {
+        lightfrac = lpl->lightsub - D_abs((y - centerY) * lightstep + (lightstep >> 1));
+        lightstep = ((step > 0) == (y >= centerY)) ? -lightstep : lightstep;
+    }
     if (lowres)
         x2 >>= 1;
 
@@ -122,8 +124,8 @@ static void R_MapPlane(localplane_t* lpl, int y, int y2, const int16_t *restrict
 
         if (lpl->lightcoef != 0)
         {
-            light = lpl->lightsub - D_abs(lightv);
-            lightv += lightdv;
+            light = lightfrac;
+            lightfrac += lightstep;
 
             if (light < lpl->lightmin)
                 light = lpl->lightmin;
@@ -134,7 +136,7 @@ static void R_MapPlane(localplane_t* lpl, int y, int y2, const int16_t *restrict
         }
         else
         {
-            light = lpl->lightmax;
+            light = lightfrac;
         }
 
         if (lowres)
@@ -519,31 +521,20 @@ static void R_DrawPlanes2(void)
 
             if (detailmode != detmode_potato && lpl.lightsub != 0)
             {
-                int t;
-
-                lpl.lightmin <<= FRACBITS;
-                lpl.lightmax <<= FRACBITS;
-
                 // perform HWLIGHT calculations on the coefficients
                 // to reduce the number of calculations we will do
-                // later per column
-                t = lpl.lightmax;
-                lpl.lightmax = -lpl.lightmin;
-                lpl.lightmin = -t;
+                // later per column.
+                // min/max swap roles: new = (255 - old) in 16.16, divided by 8.
+                int newmin = 255 - lpl.lightmax;
+                int newmax = 255 - lpl.lightmin;
 
-                lpl.lightsub += 255 * FRACUNIT;
-                lpl.lightmax += 255 * FRACUNIT;
-                lpl.lightmin += 255 * FRACUNIT;
+                if (newmax > 248)   // 248 << 13 == 31 * FRACUNIT
+                    newmax = 248;
 
                 lpl.lightcoef >>= 3;
-                lpl.lightsub >>= 3;
-                lpl.lightmax >>= 3;
-                lpl.lightmin >>= 3;
-
-                if (lpl.lightmin < 0)
-                    lpl.lightmin = 0;
-                if (lpl.lightmax > 31 * FRACUNIT)
-                    lpl.lightmax = 31 * FRACUNIT;
+                lpl.lightsub  = (lpl.lightsub >> 3) + (255 << (FRACBITS - 3));
+                lpl.lightmin  = newmin << (FRACBITS - 3);
+                lpl.lightmax  = newmax << (FRACBITS - 3);
             }
             else
             {
