@@ -38,7 +38,6 @@ enum
 	MARS_SECCMD_CLEAR_CACHE,
 	MARS_SECCMD_BREAK,
 
-	MARS_SECCMD_R_WALL_PREP_NODRAW,
 	MARS_SECCMD_R_WALL_PREP,
 	MARS_SECCMD_R_DRAW_PLANES,
 	MARS_SECCMD_R_DRAW_SPRITES,
@@ -94,7 +93,7 @@ static inline void Mars_R_BeginWallPrep(boolean draw)
 	if (!draw)
 		return;
 	MARS_SYS_COMM6 = 0; // (next seg)<<8|last unready seg
-	MARS_SYS_COMM4 = draw ? MARS_SECCMD_R_WALL_PREP : MARS_SECCMD_R_WALL_PREP_NODRAW;
+	MARS_SYS_COMM4 = MARS_SECCMD_R_WALL_PREP;
 }
 
 static inline void Mars_R_WallNext(void)
