@@ -552,26 +552,12 @@ void R_SegCommands(void)
                 }
                 else
                 {
-                    int t;
-
-                    // perform HWLIGHT calculations on the coefficients
-                    // to reduce the number of calculations we will do
-                    // later per column
-                    t = lseg.lightmax;
-                    lseg.lightmax = -lseg.lightmin;
-                    lseg.lightmin = -t;
-
-                    if (lseg.lightmax > 0)
-                        lseg.lightmax = 0;
-
-                    lseg.lightsub += 255 * FRACUNIT;
-                    lseg.lightmax += 255 * FRACUNIT;
-                    lseg.lightmin += 255 * FRACUNIT;
-
+                    unsigned newmin = (255 * FRACUNIT - lseg.lightmax) >> 3;
+                    unsigned newmax = (255 * FRACUNIT - lseg.lightmin) >> 3;
                     lseg.lightcoef = (unsigned)lseg.lightcoef >> 3;
-                    lseg.lightsub = (unsigned)lseg.lightsub >> 3;
-                    lseg.lightmax = (unsigned)lseg.lightmax >> 3;
-                    lseg.lightmin = (unsigned)lseg.lightmin >> 3;
+                    lseg.lightsub  = ((unsigned)lseg.lightsub >> 3) + (255 << (FRACBITS - 3));
+                    lseg.lightmin  = newmin;
+                    lseg.lightmax  = newmax;
                 }
             }
             else
