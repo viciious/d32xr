@@ -86,7 +86,7 @@ static boolean PA_ShootLine(shootWork_t *sw, line_t* li, fixed_t interceptfrac) 
 static boolean PA_ShootThing(shootWork_t *sw, mobj_t* th, fixed_t interceptfrac) ATTR_DATA_CACHE_ALIGN;
 static void PA_CrossBlock(shootWork_t *sw, int blockx, int blocky) ATTR_DATA_CACHE_ALIGN;
 static void PA_CrossBlockmap(shootWork_t *sw) ATTR_DATA_CACHE_ALIGN;
-static void PA_ClipToWall(shootWork_t *sw, int blockx, int blocky, int *nx, int *ny);
+static void PA_ClipToWall(shootWork_t *sw, int blockx, int blocky, int *nx, int *ny) ATTR_DATA_CACHE_ALIGN;
 void P_Shoot2(lineattack_t *la) ATTR_DATA_CACHE_ALIGN;
 #define PA_BlockInBlockmap(blockx,blocky) ((unsigned)(blockx) < (unsigned)bmapwidth && (unsigned)(blocky) < (unsigned)bmapheight)
 
