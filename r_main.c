@@ -1113,17 +1113,25 @@ void Mars_Sec_R_Setup(void)
 #define R_PlaneHash(height, lightlevel) \
 	((((unsigned)(height) >> 8) + (flatandlight>>16)) ^ (flatandlight&0xffff)) & (NUM_VISPLANES_BUCKETS - 1)
 
-void R_MarkOpenPlane(visplane_t* pl)
+void R_MarkOpenPlane(visplane_t* pl, int lo, int hi)
 {
-	unsigned longs = ((unsigned)viewportWidth + 1) >> 1;
-	unsigned * open = (unsigned *)pl->open;
-	const unsigned v = ((unsigned)OPENMARK << 16) | OPENMARK;
-	unsigned i = longs / 2;
+	unsigned short * open = pl->open + lo;
+	const unsigned short m = OPENMARK;
+	int n = hi - lo + 1;
+	int count;
 
-	do {
-		*open++ = v;
-		*open++ = v;
-	} while (--i > 0);
+	if (n <= 0)
+		return;
+
+	count = (unsigned)(n + 3) >> 2;
+	switch (n & 3)
+	{
+		case 0: do { *open++ = m;
+		case 3:      *open++ = m;
+		case 2:      *open++ = m;
+		case 1:      *open++ = m;
+		        } while (--count > 0);
+	}
 }
 
 void R_InitClipBounds(uint32_t *clipbounds)
@@ -1155,13 +1163,21 @@ visplane_t* R_FindPlane(fixed_t height,
 		if (height == check->height && // same plane as before?
 			flatandlight == check->flatandlight)
 		{
-			if (MARKEDOPEN(check->open[start]))
+			// columns outside of minx..maxx have never been written to, so
+			// they are open without looking (and their data may be stale)
+			if (start < check->minx || start > check->maxx ||
+				MARKEDOPEN(check->open[start]))
 			{
-				// found a plane, so adjust bounds and return it
 				if (start < check->minx)
+				{
+					R_MarkOpenPlane(check, start & ~1, check->minx - 1);
 					check->minx = start; // mark the new edge
+				}
 				if (stop > check->maxx)
+				{
+					R_MarkOpenPlane(check, check->maxx + 1, stop | 1);
 					check->maxx = stop;  // mark the new edge
+				}
 				return check; // use the same one as before
 			}
 		}
@@ -1179,7 +1195,9 @@ visplane_t* R_FindPlane(fixed_t height,
 	check->minx = start;
 	check->maxx = stop;
 
-	R_MarkOpenPlane(check);
+	// the open array is cleared lazily: only the window that R_PlaneLoop and
+	// R_PlaneLoopLow read, i.e. minx..maxx and the pad of the last pair
+	R_MarkOpenPlane(check, start & ~1, stop | 1);
 
 	check->next = tail;
 	vd->visplanes_hash[hash] = check;

@@ -682,7 +682,7 @@ typedef struct visplane_s
 
 #define NUM_VISPLANES_BUCKETS 32
 
-void R_MarkOpenPlane(visplane_t* pl)
+void R_MarkOpenPlane(visplane_t* pl, int lo, int hi)
 ATTR_DATA_CACHE_ALIGN
 ;
 
