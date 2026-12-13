@@ -613,14 +613,12 @@ static void Mars_R_SortPlanes(void)
 
 static void R_PreDrawPlanes(void)
 {
-    int numplanes;
-
     Mars_ClearCacheLine(&vd->visplanes); // this also takes care of lastvisplane, gsortedvisplanes, sortedvisplanes
 
     // check to see if we still need to fill the sorted planes list
-    numplanes = vd->lastvisplane - vd->visplanes; // visplane 0 is a dummy plane
-    if (numplanes > 1) 
+    if (vd->lastvisplane > vd->visplanes + 1)
     {
+        //int numplanes = vd->lastvisplane - vd->visplanes; // visplane 0 is a dummy plane
         //Mars_ClearCacheLines(vd->visplanes, (numplanes * sizeof(visplane_t) + 31) / 16);
         if (vd->gsortedvisplanes == NULL) {
             Mars_R_SortPlanes();
