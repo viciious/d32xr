@@ -1029,7 +1029,7 @@ static void R_Setup (int displayplayer, sector_t **vissectors_, int16_t *planeco
 /*	 */
 	planeopen_ += 2;
 	for (i = 0; i < STACKVISPLANES; i++) {
-		vd->visplanes[i].open = planeopen_;
+		vd->visplanes[i].open = (unsigned short *)planeopen_;
 		planeopen_ += SCREENWIDTH+2;
 	}
 
