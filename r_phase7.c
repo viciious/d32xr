@@ -402,9 +402,10 @@ static void R_DrawPlanes2(void)
     int8_t *colormaps, *colormaps2;
 
 #ifdef MARS
-    Mars_ClearCacheLine(&vd->visplanes); // this also takes care of lastvisplane, gsortedvisplanes, sortedvisplanes
-    Mars_ClearCacheLines(vd->gsortedvisplanes, (MAXVISPLANES * sizeof(*vd->gsortedvisplanes) + 15) / 16);
-    Mars_ClearCacheLines(vd->planecols, (SCREENWIDTH * 2 * sizeof(*vd->planecols)) / 16);
+    //Mars_ClearCacheLine(&vd->visplanes); // this also takes care of lastvisplane, gsortedvisplanes, sortedvisplanes
+    //Mars_ClearCacheLines(vd->gsortedvisplanes, (MAXVISPLANES * sizeof(*vd->gsortedvisplanes) + 15) / 16);
+    //Mars_ClearCacheLines(vd->planecols, (SCREENWIDTH * 2 * sizeof(*vd->planecols)) / 16);
+    Mars_ClearCache();
 #endif
 
     if (vd->gsortedvisplanes == NULL)

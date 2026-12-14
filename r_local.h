@@ -678,6 +678,7 @@ typedef struct visplane_s
 	unsigned short		*open/*[SCREENWIDTH+2]*/;		/* top<<8 | bottom */ /* leave pads for [minx-1]/[maxx+1] */
 } visplane_t;
 
+#define STACKVISPLANES	8
 #define	MAXVISPLANES	32
 
 #define NUM_VISPLANES_BUCKETS 32

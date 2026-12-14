@@ -823,7 +823,7 @@ static void R_SetupPlaneColumns(void)
 ==================
 */
 
-static void R_Setup (int displayplayer, sector_t **vissectors_, int16_t *planecols_)
+static void R_Setup (int displayplayer, sector_t **vissectors_, int16_t *planecols_, short *planeopen_)
 {
 	int 		i;
 	int		damagecount, bonuscount;
@@ -1027,9 +1027,15 @@ static void R_Setup (int displayplayer, sector_t **vissectors_, int16_t *planeco
 /* */
 /* plane filling */
 /*	 */
+	planeopen_ += 2;
+	for (i = 0; i < STACKVISPLANES; i++) {
+		vd->visplanes[i].open = planeopen_;
+		planeopen_ += SCREENWIDTH+2;
+	}
+
 	tempbuf = (unsigned short*)(((intptr_t)tempbuf + 3) & ~3);
 	tempbuf += 2; // padding
-	for (i = 0; i < MAXVISPLANES; i++) {
+	for (i = STACKVISPLANES; i < MAXVISPLANES; i++) {
 		vd->visplanes[i].open = tempbuf;
 		tempbuf += SCREENWIDTH+2;
 	}
@@ -1306,10 +1312,11 @@ void R_RenderPlayerView(int displayplayer)
 	__attribute__((aligned(16)))
 #endif
 	int16_t planecols_[SCREENWIDTH*2];
+	int planeopen_[STACKVISPLANES*(SCREENWIDTH+2)/2+2];
 
 	t_total = I_GetFRTCounter();
 
-	R_Setup(displayplayer, vissectors_+1, planecols_);
+	R_Setup(displayplayer, vissectors_+1, planecols_, (short *)planeopen_);
 
 	Mars_R_BeginWallPrep(drawworld);
 
