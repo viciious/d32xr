@@ -643,7 +643,7 @@ typedef struct
 	};
 } viswall_t;
 
-#define	MAXWALLCMDS		165
+#define	MAXWALLCMDS		200
 
 /* A vissprite_t is a thing that will be drawn during a refresh */
 typedef struct vissprite_s
