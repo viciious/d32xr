@@ -603,7 +603,7 @@ void R_SegCommands(void)
 #endif
 
 post_draw:
-        if(actionbits & (AC_NEWFLOOR|AC_NEWCEILING) && segl + 1 < last)
+        if(actionbits & (AC_NEWFLOOR|AC_NEWCEILING) && !(actionbits & AC_SOLIDCLIP))
         {
             unsigned w = segl->stop - segl->start + 1;
             short *restrict src = (short *)segl->clipbounds + segl->start;

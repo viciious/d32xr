@@ -281,6 +281,9 @@ static void R_WallEarlyPrep(viswall_t* segl, wallprev_t *prev)
    else
       lightshift = 0;
 
+   if ((actionbits & AC_SOLIDSIL) && !skyhack)
+      actionbits |= AC_SOLIDCLIP;
+
    // save local data to the viswall structure
    segl->actionbits    = actionbits;
    segl->t_texturemid  = HEIGHT16(t_texturemid);
@@ -412,16 +415,19 @@ static void R_WallLatePrep(viswall_t* wc, wallprev_t *prev)
     const int start = wc->start;
     const int stop = wc->stop;
     const int width = stop - start + 1;
-    if (wc->actionbits & (AC_NEWFLOOR | AC_NEWCEILING | AC_TOPSIL | AC_BOTTOMSIL | AC_MIDTEXTURE))
+    if (!(wc->actionbits & AC_SOLIDCLIP) || (wc->actionbits & AC_MIDTEXTURE))
     {
-        wc->clipbounds = vd->lastsegclip - start;
-        vd->lastsegclip += width;
-    }
-    if (wc->actionbits & AC_MIDTEXTURE)
-    {
-        // lighting + column
-        //D_memset(vd->lastsegclip, 255, sizeof(*vd->lastsegclip)*width);
-        vd->lastsegclip += width;
+        if (wc->actionbits & (AC_NEWFLOOR | AC_NEWCEILING | AC_TOPSIL | AC_BOTTOMSIL | AC_MIDTEXTURE))
+        {
+            wc->clipbounds = vd->lastsegclip - start;
+            vd->lastsegclip += width;
+        }
+        if (wc->actionbits & AC_MIDTEXTURE)
+        {
+            // lighting + column
+            //D_memset(vd->lastsegclip, 255, sizeof(*vd->lastsegclip)*width);
+            vd->lastsegclip += width;
+        }
     }
 
 #ifdef MARS
@@ -481,7 +487,7 @@ static void R_SegLoop(viswall_t* segl, unsigned short * restrict clipbounds)
     fixed_t floornewheight = FROMHEIGHT16(segl->floornewheight);
     fixed_t ceilingnewheight = FROMHEIGHT16(segl->ceilingnewheight);
 
-    unsigned short * restrict newclipbounds = segl->clipbounds;
+    unsigned short * restrict newclipbounds = (actionbits & AC_SOLIDCLIP) ? NULL : segl->clipbounds;
 
     // which halves of clipbounds take the new values
     int newclip = ((actionbits & AC_NEWFLOOR) ? 0x00ff : 0) | ((actionbits & AC_NEWCEILING) ? 0xff00 : 0);
@@ -497,7 +503,7 @@ static void R_SegLoop(viswall_t* segl, unsigned short * restrict clipbounds)
 
     // AC_ADDFLOOR/AC_ADDCEILING always come with AC_NEWFLOOR/AC_NEWCEILING,
     // which allocate segl->clipbounds in R_WallLatePrep
-    if (!newclipbounds)
+    if (!newclipbounds && !flooropen && !ceilopen)
         return;
 
     do {
@@ -520,26 +526,29 @@ static void R_SegLoop(viswall_t* segl, unsigned short * restrict clipbounds)
         floorclipx = ceilingclipx & 0x00ff;
         ceilingclipx = ((unsigned)ceilingclipx & 0xff00) >> 8;
 
-        //
-        // calc high and low
-        //
-        low = FixedMul(scale2, floornewheight)>>FRACBITS;
-        low = cy - low;
-        if (low < 0)
-            low = 0;
-        else if (low > floorclipx)
-            low = floorclipx;
+        if (newclipbounds)
+        {
+            //
+            // calc high and low
+            //
+            low = FixedMul(scale2, floornewheight)>>FRACBITS;
+            low = cy - low;
+            if (low < 0)
+                low = 0;
+            else if (low > floorclipx)
+                low = floorclipx;
 
-        high = FixedMul(scale2, ceilingnewheight)>>FRACBITS;
-        high = cy - high;
-        if (high > vh)
-            high = vh;
-        else if (high < ceilingclipx)
-            high = ceilingclipx;
+            high = FixedMul(scale2, ceilingnewheight)>>FRACBITS;
+            high = cy - high;
+            if (high > vh)
+                high = vh;
+            else if (high < ceilingclipx)
+                high = ceilingclipx;
 
-        // rewrite clipbounds; the seg keeps the merged values, so
-        // that R_SegCommands can copy them back as whole words
-        COL(newclipbounds) = COL(clipbounds) ^= (COL(clipbounds) ^ ((high << 8) + low)) & newclip;
+            // rewrite clipbounds; the seg keeps the merged values, so
+            // that R_SegCommands can copy them back as whole words
+            COL(newclipbounds) = COL(clipbounds) ^= (COL(clipbounds) ^ ((high << 8) + low)) & newclip;
+        }
 
         //
         // floor

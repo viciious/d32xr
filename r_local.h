@@ -558,6 +558,9 @@ int R_DebugTexCache(r_texcache_t* c, char *buf, int nume, int elemsize);
 #define	AC_ADDSKY			512
 #define	AC_DRAWN			1024
 #define	AC_MIDTEXTURE		2048
+#define	AC_SOLIDCLIP		4096 	// the columns of this seg are gone for all the
+									// segs that come after it, so the clipbounds it 
+									// leaves behind are never looked at again
 
 typedef struct
 {
