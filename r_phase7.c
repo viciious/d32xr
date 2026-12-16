@@ -68,26 +68,27 @@ static int pl_next = 0;
 static void R_MapPlane(localplane_t* lpl, int y, int y2, const int16_t *restrict spanstart, int x2)
 {
     const int lowres = lpl->lowres;
-    int step = 1, n = y2 - y + 1;
     int lightfrac = lpl->lightmax;
-#ifdef MARS
-    int lightstep = SH2_DIVU_DVDNTL;
-#else
-    int lightstep = lpl->lightstep;
-#endif
+    int lightstep = 0;
+    int step = 1, n = y2 - y + 1;
 
     if (y > y2)
         step = -1, n = y - y2 + 1;
+    if (lowres)
+        x2 >>= 1;
 
     // A plane never straddles the horizon, so the sign of (y - centerY) is
     // constant over the whole range
     if (lpl->lightcoef != 0)
     {
+#ifdef MARS
+        lightstep = SH2_DIVU_DVDNTL;
+#else
+        lightstep = lpl->lightstep;
+#endif
         lightfrac = lpl->lightsub - D_abs((y - centerY) * lightstep + (lightstep >> 1));
         lightstep = ((step > 0) == (y >= centerY)) ? -lightstep : lightstep;
     }
-    if (lowres)
-        x2 >>= 1;
 
     do {
         int x = spanstart[y];
