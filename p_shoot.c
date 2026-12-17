@@ -646,7 +646,7 @@ void P_Shoot2(lineattack_t *la)
 
    // no thing hit: aim the puff at the first line that blocked the middle of the trace
    if(!sw.shootmobj && sw.shootline)
-      PA_SetHitPoint(&sw, sw.firstlinefrac, 4*FRACUNIT, sw.aimmidslope);
+      PA_SetHitPoint(&sw, sw.firstlinefrac, 8*FRACUNIT, sw.aimmidslope);
 
    la->shootline = sw.shootline;
    la->shootmobj = sw.shootmobj;
