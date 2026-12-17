@@ -423,11 +423,18 @@ static void PA_ClipToWall(shootWork_t *sw, int blockx, int blocky, int *nx, int 
    fixed_t f = sw->fraclimit - 1;  // frac of the nearest wall
    int px, py, bx, by, n;
 
-   px = sw->ssx1 + (int)(((int32_t)(sw->shootx2 - sw->ssx1) * f) >> FRACBITS);
-   py = sw->ssy1 + (int)(((int32_t)(sw->shooty2 - sw->ssy1) * f) >> FRACBITS);
+   px = sw->ssx1 + (((int)(sw->shootx2 - sw->ssx1) * f) >> FRACBITS);
+   py = sw->ssy1 + (((int)(sw->shooty2 - sw->ssy1) * f) >> FRACBITS);
 
-   bx = (px - (bmaporgx >> FRACBITS)) >> (MAPBLOCKSHIFT - FRACBITS);
-   by = (py - (bmaporgy >> FRACBITS)) >> (MAPBLOCKSHIFT - FRACBITS);
+   bx = px - (bmaporgx >> FRACBITS);
+   if (bx < 0)
+      bx = 0;
+   bx = (unsigned)bx >> (MAPBLOCKSHIFT - FRACBITS);
+
+   by = py - (bmaporgy >> FRACBITS);
+   if (by < 0)
+      by = 0;
+   by = (unsigned)by >> (MAPBLOCKSHIFT - FRACBITS);
 
    n = bx - blockx;
    if (n < 0)
@@ -465,8 +472,8 @@ static void PA_CrossBlockmap(shootWork_t *sw)
    if (ux < 0 || uy < 0)
       return;
 
-   blockx = ux >> (MAPBLOCKSHIFT - FRACBITS);
-   blocky = uy >> (MAPBLOCKSHIFT - FRACBITS);
+   blockx = (unsigned)ux >> (MAPBLOCKSHIFT - FRACBITS);
+   blocky = (unsigned)uy >> (MAPBLOCKSHIFT - FRACBITS);
    if (blockx >= bmapwidth || blocky >= bmapheight)
       return;
 
@@ -475,11 +482,11 @@ static void PA_CrossBlockmap(shootWork_t *sw)
    if (ey < 0)
       ey = 0;
 
-   endblockx = ex >> (MAPBLOCKSHIFT - FRACBITS);
+   endblockx = (unsigned)ex >> (MAPBLOCKSHIFT - FRACBITS);
    if (endblockx > bmapwidth)
       endblockx = bmapwidth;
 
-   endblocky = ey >> (MAPBLOCKSHIFT - FRACBITS);
+   endblocky = (unsigned)ey >> (MAPBLOCKSHIFT - FRACBITS);
    if (endblocky > bmapheight)
       endblocky = bmapheight;
 
