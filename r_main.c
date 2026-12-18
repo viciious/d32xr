@@ -1023,7 +1023,7 @@ static void R_Setup (int displayplayer, sector_t **vissectors_, int16_t *planeco
 	tempbuf = (unsigned short *)I_WorkBuffer();
 
 	vd->visplanes = (void*)tempbuf;
-	vd->visplanes[0].flatandlight = 0;
+	vd->visplanes[0].key = 0;
 	tempbuf += sizeof(*vd->visplanes) * MAXVISPLANES / sizeof(*tempbuf);
 
 /* */
@@ -1118,8 +1118,15 @@ void Mars_Sec_R_Setup(void)
 // Check for a matching visplane in the visplanes array, or set up a new one
 // if no compatible match can be found.
 //
-#define R_PlaneHash(height, lightlevel) \
-	((((unsigned)(height) >> 8) + (flatandlight>>16)) ^ (flatandlight&0xffff)) & (NUM_VISPLANES_BUCKETS - 1)
+
+static ATTR_FORCE_INLINE 
+unsigned R_PlaneHash(uint32_t key)
+{
+	uint32_t h = key ^ (key >> 8);
+	h ^= h >> 16;
+	h ^= h >> 4;
+	return h & (NUM_VISPLANES_BUCKETS - 1); 
+}
 
 void R_MarkOpenPlane(visplane_t* pl, int lo, int hi)
 {
@@ -1157,19 +1164,17 @@ void R_InitClipBounds(uint32_t *clipbounds)
 	} while (--i > 0);
 }
 
-visplane_t* R_FindPlane(fixed_t height, 
-	int flatandlight, int start, int stop)
+visplane_t* R_FindPlane(uint32_t key, int start, int stop)
 {
 	visplane_t *check, *tail, *next;
-	int hash = R_PlaneHash(height, flatandlight);
+	int hash = R_PlaneHash(key);
 
 	tail = vd->visplanes_hash[hash];
 	for (check = tail; check; check = next)
 	{
 		next = check->next;
 
-		if (height == check->height && // same plane as before?
-			flatandlight == check->flatandlight)
+		if (key == check->key) // same plane as before?
 		{
 			// columns outside of minx..maxx have never been written to, so
 			// they are open without looking (and their data may be stale)
@@ -1198,8 +1203,7 @@ visplane_t* R_FindPlane(fixed_t height,
 	check = vd->lastvisplane;
 	++vd->lastvisplane;
 
-	check->height = height;
-	check->flatandlight = flatandlight;
+	check->key = key;
 	check->minx = start;
 	check->maxx = stop;
 

@@ -465,7 +465,7 @@ static void R_DrawPlanes2(void)
         if (pl->minx > pl->maxx)
             continue;
 
-        flatnum = pl->flatandlight&0xffff;
+        flatnum = pl->picnum;
 
         if (flatnum >= col2flat)
             I_SetThreadLocalVar(DOOMTLS_COLORMAP, colormaps2);
@@ -490,11 +490,11 @@ static void R_DrawPlanes2(void)
             }
         }
 #endif
-        lpl.height = (unsigned)D_abs(pl->height);
+        lpl.height = (unsigned)D_abs(FROMHEIGHT16(pl->height16));
 
         if (!vd->fixedcolormap)
         {
-            light = ((unsigned)pl->flatandlight>>16);
+            light = pl->light;
             lpl.lightmax = light;
             lpl.lightmax += extralight;
             if (lpl.lightmax > 255)
@@ -599,7 +599,7 @@ static void Mars_R_SortPlanes(void)
         }
         // to minimize pipeline stalls, the larger planes must be drawn first, hence length negation
         key = (127 - key) << 8;
-        key |= (pl->flatandlight & 0xFF);
+        key |= pl->picnum;
         sortbuf[i + 0] = key;
         sortbuf[i + 1] = ++numplanes;
         i += 2;

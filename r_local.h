@@ -676,9 +676,21 @@ void R_DrawVisSprite(vissprite_t *vis, unsigned short *spropening, int x, int st
 
 typedef struct visplane_s
 {
-	fixed_t		height;
+	union {
+		uint32_t	key;			/* height16<<16 | light<<8 | picnum */
+		struct {
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+			int16_t		height16;	/* HEIGHT16() of height relative to viewz */
+			uint8_t		light;
+			uint8_t		picnum;
+#else
+			uint8_t		picnum;
+			uint8_t		light;
+			int16_t		height16;
+#endif
+		};
+	};
 	VINT		minx, maxx;
-	int 		flatandlight;
 	struct visplane_s	*next;
 	unsigned short		*open/*[SCREENWIDTH+2]*/;		/* top<<8 | bottom */ /* leave pads for [minx-1]/[maxx+1] */
 } visplane_t;
@@ -688,12 +700,15 @@ typedef struct visplane_s
 
 #define NUM_VISPLANES_BUCKETS 32
 
+/* pack a visplane key; must match the field layout in visplane_t */
+#define R_PLANEKEY(h16, light, pic) \
+	(((uint32_t)(uint16_t)(h16) << 16) | (((uint32_t)(light) & 0xff) << 8) | (uint32_t)(uint8_t)(pic))
+
 void R_MarkOpenPlane(visplane_t* pl, int lo, int hi)
 ATTR_DATA_CACHE_ALIGN
 ;
 
-visplane_t *R_FindPlane(fixed_t height, int flatandlight,
-	int start, int stop)
+visplane_t *R_FindPlane(uint32_t key, int start, int stop)
 ATTR_DATA_CACHE_ALIGN
 ;
 

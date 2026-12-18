@@ -565,8 +565,9 @@ static void R_SegLoop(viswall_t* segl, unsigned short * restrict clipbounds)
             {
                 if (!MARKEDOPEN(COL(flooropen)))
                 {
-                    const int floorandlight = ((segl->seglightlevel & 0xff) << 16) | segl->floorpicnum;
-                    visplane_t *floor = R_FindPlane(floorheight, floorandlight, x >> 1, stop);
+                    visplane_t *floor = R_FindPlane(
+                        R_PLANEKEY(segl->floorheight, segl->seglightlevel, segl->floorpicnum),
+                        x >> 1, stop);
                     flooropen = floor->open;
                 }
                 COL(flooropen) = (top << 8) + (bottom-1);
@@ -588,8 +589,9 @@ static void R_SegLoop(viswall_t* segl, unsigned short * restrict clipbounds)
             {
                 if (!MARKEDOPEN(COL(ceilopen)))
                 {
-                    const int ceilandlight = ((segl->seglightlevel & 0xff) << 16) | segl->ceilingpicnum;
-                    visplane_t *ceiling = R_FindPlane(ceilingheight, ceilandlight, x >> 1, stop);
+                    visplane_t *ceiling = R_FindPlane(
+                        R_PLANEKEY(segl->ceilingheight, segl->seglightlevel, segl->ceilingpicnum),
+                        x >> 1, stop);
                     ceilopen = ceiling->open;
                 }
                 COL(ceilopen) = (top << 8) + (bottom-1);
