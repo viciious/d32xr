@@ -457,6 +457,22 @@ extern 	texdecal_t  *decals;
 
 extern	uint8_t			*flattranslation;		/* for global animation */
 extern	uint8_t			*texturetranslation;	/* for global animation */
+
+/*
+ * Per-level texture sorting: sidedefs hold a uint8_t index into textures[], so at level load
+ * the textures the level uses are moved to textures[1..MAXTEXTURES-1] and everything else
+ * is shifted beyond that range. Positions in textures[] are therefore only valid for one level;
+ * always look textures up by name (R_CheckTextureNumForName).
+ */
+#define MAXTEXTURES 256					/* uint8_t index space, 0 = no texture */
+
+void	R_BeginLevelTextures(VINT *texdest);	/* dest: caller's stack array of numtextures VINTs */
+int		R_LevelTexture(VINT *dest, int pos);			/* current position -> position after sorting, marks it used */
+int		R_LocalTexture(const VINT *texdest, int pos);			/* same, 0 if the level hasn't used it */
+void	R_EndLevelTextures(VINT *texdest);			/* sorts textures[], remaps decals */
+int		P_TextureAnimRange(int pos, int *first);
+void	P_RemapPicAnims(const VINT *texdest);
+void	P_RemapSwitchList(VINT *texdest);
 extern	flattex_t		*flatpixels;
 
 extern	VINT		firstflat, numflats, col2flat;

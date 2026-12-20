@@ -336,6 +336,93 @@ void R_InitTextures (void)
 /*
 ================
 =
+= Per-level texture sorting
+=
+= The caller supplies a (stack) table of numtextures VINTs that is passed to every function here:
+= current position -> new position, with entry 0 (texture 0 never moves) used as the next free slot.
+= Used textures are given slots 1..MAXTEXTURES-1 by R_LevelTexture, a texture in an animation
+= cycle takes its whole cycle with it. R_EndLevelTextures gives every other texture a slot behind
+= them (keeping their relative order, so unused cycles stay contiguous), remaps the decals and
+= moves the textures in place.
+=
+================
+*/
+
+void R_BeginLevelTextures (VINT *texdest)
+{
+	D_memset (texdest, 0, numtextures * sizeof(*texdest));
+	/* texture 0 never moves, so dest[0] is free: it holds the next free slot */
+	texdest[0] = 1;
+}
+
+int R_LocalTexture (const VINT *texdest, int pos)
+{
+	return (pos > 0 && pos < numtextures) ? texdest[pos] : 0;
+}
+
+int R_LevelTexture (VINT *texdest, int pos)
+{
+	int first, n, i, l, next;
+
+	if (pos <= 0 || pos >= numtextures)
+		return 0;
+	if ((l = texdest[pos]) != 0)
+		return l;
+
+	n = P_TextureAnimRange (pos, &first);
+	if (n == 0)
+	{
+		/* not animated */
+		first = pos;
+		n = 1;
+	}
+	next = texdest[0];
+	if (next + n > MAXTEXTURES)
+		return 0;		/* no room: draws as the dummy texture */
+
+	for (i = 0; i < n; i++)
+		texdest[first + i] = next + i;
+	l = next + (pos - first);
+	texdest[0] = next + n;
+	return l;
+}
+
+void R_EndLevelTextures (VINT *texdest)
+{
+	int i, j, n = texdest[0];
+	texture_t tmp;
+	texdecal_t *decal;
+
+	/* everything the level doesn't use goes behind the used ones */
+	texdest[0] = 0;
+	for (i = 1; i < numtextures; i++)
+		if (texdest[i] == 0)
+			texdest[i] = n++;
+
+	decal = decals;
+	for (i = 0; i < numdecals; i++, decal++)
+		decal->texturenum = texdest[decal->texturenum];
+
+	/* permute textures[] in place: the texture at i moves to texdest[i] */
+	for (i = 1; i < numtextures; i++)
+	{
+        while ((j = texdest[i]) != i)
+        {
+            D_memcpy (&tmp, &textures[i], sizeof(texture_t));
+            D_memcpy (&textures[i], &textures[j], sizeof(texture_t));
+            D_memcpy (&textures[j], &tmp, sizeof(texture_t));
+            texdest[i] = texdest[j];
+            texdest[j] = j;
+        }
+	}
+
+	for (i = 0; i < numtextures; i++)
+		texturetranslation[i] = i;
+}
+
+/*
+================
+=
 = R_InitFlats
 =
 =================

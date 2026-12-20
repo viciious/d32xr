@@ -57,7 +57,7 @@ static const switchlist_t alphSwitchList[] =
 	{"SW4S0", 		"SW4S1"}
 };
 
-uint8_t		*switchlist/*[MAXSWITCHES * 2]*/ = NULL;
+VINT		*switchlist/*[MAXSWITCHES * 2]*/ = NULL;	/* texture positions during level setup, sorted texture numbers (< 256) afterwards */
 VINT		numswitches;
 button_t	*buttonlist/*[MAXBUTTONS]*/ = NULL;
 
@@ -66,7 +66,8 @@ button_t	*buttonlist/*[MAXBUTTONS]*/ = NULL;
 =
 = P_InitSwitchList
 =
-= Only called at game initialization
+= Called for every level before the sidedefs are loaded. Resolves the
+= switch pairs to the current texture positions (see R_BeginLevelTextures).
 =
 ===============
 */
@@ -74,22 +75,69 @@ button_t	*buttonlist/*[MAXBUTTONS]*/ = NULL;
 void P_InitSwitchList(void)
 {
 	int		i;
-	int		index;
+	int		index = 0;
+	int		count = sizeof(alphSwitchList)/sizeof(alphSwitchList[0]);
 
-	numswitches = sizeof(alphSwitchList)/sizeof(alphSwitchList[0]);
-	
-	for (index = 0,i = 0;i < numswitches;i++)
+	for (i = 0;i < count;i++)
 	{
-		if (!alphSwitchList[i].name1[0])
+		int t1, t2;
+
+		if (index + 2 >= MAXSWITCHES * 2)
 			break;
-		
-		switchlist[index] = R_TextureNumForName(alphSwitchList[i].name1);
-		index++;
-		switchlist[index] = R_TextureNumForName(alphSwitchList[i].name2);
-		index++;
+
+		t1 = R_CheckTextureNumForName(alphSwitchList[i].name1);
+		t2 = R_CheckTextureNumForName(alphSwitchList[i].name2);
+		if (t1 <= 0 || t2 <= 0)
+			continue;
+
+		switchlist[index++] = t1;
+		switchlist[index++] = t2;
 	}
-	
+
+	numswitches = index >> 1;
 	switchlist[index] = 0;
+}
+
+/*
+===============
+=
+= P_RemapSwitchList
+=
+= Called once the sidedefs went through R_LevelTexture, before P_RemapPicAnims
+= and R_EndLevelTextures. Keeps the pairs the level uses, pulling in the
+= partner of a used switch texture, and converts them to sorted texture numbers.
+=
+===============
+*/
+
+void P_RemapSwitchList(VINT *texdest)
+{
+	int		in;
+	int		out = 0;
+	int		count = numswitches * 2;
+
+	/* out never passes in, so this can be done in place */
+	for (in = 0;in < count;in += 2)
+	{
+		int l1 = R_LocalTexture(texdest, switchlist[in]);
+		int l2 = R_LocalTexture(texdest, switchlist[in + 1]);
+
+		if (!l1 && !l2)
+			continue;		/* level uses neither side of the pair */
+
+		if (!l1)
+			l1 = R_LevelTexture(texdest, switchlist[in]);
+		if (!l2)
+			l2 = R_LevelTexture(texdest, switchlist[in + 1]);
+		if (!l1 || !l2)
+			continue;		/* out of texture slots */
+
+		switchlist[out++] = l1;
+		switchlist[out++] = l2;
+	}
+
+	numswitches = out >> 1;
+	switchlist[out] = 0;
 }
 
 /*================================================================== */

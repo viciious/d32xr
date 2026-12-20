@@ -83,6 +83,57 @@ void P_InitPicAnims (void)
 	
 }
 
+/* used by R_LevelTexture: the texture animation cycle that pos belongs to.
+   Returns the number of frames and sets *first to the first one, or returns 0 if pos
+   isn't animated. Valid between P_InitPicAnims and P_RemapPicAnims, while anims hold
+   current positions. */
+int P_TextureAnimRange (int pos, int *first)
+{
+	anim_t	*a;
+
+	for (a = anims ; a < lastanim ; a++)
+	{
+		if (a->istexture && pos >= a->basepic && pos <= a->picnum)
+		{
+			*first = a->basepic;
+			return a->numpics;
+		}
+	}
+
+	return 0;
+}
+
+/*
+===================
+=
+= P_RemapPicAnims
+=
+= Called once all textures of the level went through R_LevelTexture, before
+= R_EndLevelTextures. Texture cycles get their (contiguous) sorted positions,
+= cycles the level doesn't use are dropped.
+=
+===================
+*/
+void P_RemapPicAnims (const VINT *texdest)
+{
+	anim_t	*a, *out = anims;
+
+	for (a = anims ; a < lastanim ; a++)
+	{
+		if (a->istexture)
+		{
+			int base = R_LocalTexture (texdest, a->basepic);
+
+			if (!base)
+				continue;			/* level doesn't use this cycle */
+			a->picnum = base + a->numpics - 1;
+			a->basepic = base;
+		}
+		*out++ = *a;
+	}
+	lastanim = out;
+}
+
 
 /*
 ==============================================================================

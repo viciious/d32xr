@@ -624,17 +624,13 @@ void P_LoadLineDefs (int lump)
 =================
 */
 
-void P_LoadSideDefs (int lump)
+void P_LoadSideDefs (int lump, VINT *texdest)
 {
 	byte			*data;
 	int				i;
 	mapsidedef_t	*msd;
 	side_t			*sd;
 
-#ifndef MARS
-	for (i=0 ; i<numtextures ; i++)
-		textures[i].usecount = 0;
-#endif	
 	numsides = W_LumpLength (lump) / sizeof(mapsidedef_t);
 	sides = Z_Malloc (numsides*sizeof(side_t)+16,PU_LEVEL);
 	sides = (void*)(((uintptr_t)sides + 15) & ~15); // aline on cacheline boundary
@@ -648,17 +644,12 @@ void P_LoadSideDefs (int lump)
 		int rowoffset, textureoffset;
 		textureoffset = LITTLESHORT(msd->textureoffset);
 		rowoffset = LITTLESHORT(msd->rowoffset);
-		sd->toptexture = R_TextureNumForName(msd->toptexture);
-		sd->bottomtexture = R_TextureNumForName(msd->bottomtexture);
-		sd->midtexture = R_TextureNumForName(msd->midtexture);
+		sd->toptexture = R_LevelTexture(texdest, R_TextureNumForName(msd->toptexture));
+		sd->bottomtexture = R_LevelTexture(texdest, R_TextureNumForName(msd->bottomtexture));
+		sd->midtexture = R_LevelTexture(texdest, R_TextureNumForName(msd->midtexture));
 		sd->sector = LITTLESHORT(msd->sector);
 		sd->rowoffset = rowoffset & 0xff;
 		sd->textureoffset = (textureoffset & 0xfff) | ((rowoffset & 0x0f00) << 4);
-#ifndef MARS
-		textures[sd->toptexture].usecount++;
-		textures[sd->bottomtexture].usecount++;
-		textures[sd->midtexture].usecount++;
-#endif
 	}
 }
 
@@ -989,6 +980,7 @@ void P_SetupLevel (const char *lumpname, skill_t skill, const char *sky)
 	jagobj_t *skyheader;
 	boolean havesky;
 	const int maxskywidth = 1024;
+	VINT texdest[MAXTEXTURES];	// texture position -> sorted position
 
 	M_ClearRandom ();
 
@@ -1041,15 +1033,27 @@ D_printf ("P_SetupLevel(%s,%i)\n",lumpname,skill);
 	}
 #endif
 
+	R_BeginLevelTextures (texdest);
+
+	P_InitPicAnims ();
+
+	P_InitSwitchList ();
+
 /* note: most of this ordering is important	 */
 	P_LoadLineDefs (lumpnum+ML_LINEDEFS);
-	P_LoadSideDefs (lumpnum+ML_SIDEDEFS);
+	P_LoadSideDefs (lumpnum+ML_SIDEDEFS, texdest);
 	P_LoadVertexes (lumpnum+ML_VERTEXES);
 	P_LoadSegs (lumpnum+ML_SEGS);
 	P_LoadSubsectors (lumpnum+ML_SSECTORS);
 	P_LoadNodes (lumpnum+ML_NODES);
 	P_LoadSectors (lumpnum+ML_SECTORS);
 	P_LoadBlockMap (lumpnum+ML_BLOCKMAP);
+
+	P_RemapSwitchList (texdest);		/* may add switch partners */
+
+	P_RemapPicAnims (texdest);
+
+	R_EndLevelTextures (texdest);	/* textures[] is sorted from here on */
 
 	validcount = Z_Malloc((numlines + 1) * sizeof(*validcount), PU_LEVEL);
 	D_memset(validcount, 0, (numlines + 1) * sizeof(*validcount));
@@ -1282,8 +1286,6 @@ void P_Init (void)
 	activeplats = Z_Malloc(sizeof(*activeplats) * MAXPLATS, PU_STATIC);
 	activeceilings = Z_Malloc(sizeof(*activeceilings) * MAXCEILINGS, PU_STATIC);
 
-	P_InitSwitchList ();
-	P_InitPicAnims ();
 #ifndef MARS
 	pausepic = W_CacheLumpName ("PAUSED",PU_STATIC);
 #endif
