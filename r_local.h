@@ -155,6 +155,9 @@ typedef struct
 #define MIPLEVELS 1
 #endif
 
+#define FLATBITS 6
+#define FLATSIZE (1<<FLATBITS)
+
 typedef struct
 {
 	VINT	mincol, maxcol;

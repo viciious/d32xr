@@ -152,7 +152,11 @@ void R_InitTextures (void)
 		if (masked)
 			texture->lumpnum = W_CheckRangeForName(texture->name, firstsprite, firstsprite + numsprites);
 		else if (start >= 0 && end > 0)
+		{
 			texture->lumpnum = W_CheckRangeForName(texture->name, start, end);
+			if (texture->lumpnum < 0 && texture->width == FLATSIZE && texture->height == FLATSIZE)
+				texture->lumpnum = W_CheckRangeForName (texture->name, firstflat, firstflat + numflats);
+		}
 		else
 			texture->lumpnum = W_CheckNumForName(texture->name);
 	}
@@ -504,8 +508,8 @@ void R_InitData (void)
 	poffsets = W_POINTLUMPNUM(W_GetNumForName("POFFSETS"));
 	plengths = (uint16_t *)(poffsets + numsprites);
 
-	R_InitTextures ();
 	R_InitFlats ();
+	R_InitTextures ();
 	R_InitSpriteDefs((const char **)sprnames);
 	R_InitColormaps();
 

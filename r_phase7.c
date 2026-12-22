@@ -11,8 +11,6 @@
 
 #define LIGHTCOEF (0x7ffffu << SLOPEBITS)
 #define MIPSCALE (1<<24)
-#define FLATBITS 6
-#define FLATSIZE (1<<FLATBITS)
 
 struct localplane_s;
 
