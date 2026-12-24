@@ -38,122 +38,104 @@
 adpcm_load_bytes_fast_voc2:
 		movem.l	d2-d6/a2-a4,-(sp)
 
-		move.l  sp@(36),a0  | adpcm state pointer
-		move.l	sp@(40),a1  | write pointer
-		move.l  sp@(44),d0  | length
-
-		move.l	d0,d6
+		move.l	36(sp),a0		| adpcm state pointer
+		move.l	40(sp),a1		| write pointer
+		move.l	44(sp),d6		| length in samples
 		lsr.l	#2,d6
-		subq.l	#1,d6
+		subq.w	#1,d6
 
-		move.l	0(a0),a3  | read pointer
-		moveq	#0,d2
-		move.w	4(a0),d2  | index
-		moveq	#0,d5
-		move.w	6(a0),d5  | value
+		move.l	0(a0),a3		| read pointer
+		move.w	4(a0),d2		| index, 0-255
+		move.w	6(a0),d5		| value
 
 		lea	adpcm_voc2_steps_indices,a2
-		lea pcm_u8_to_sm_lut,a4
+		lea	pcm_u8_to_sm_lut,a4
 
-		moveq   #0,d1
-		move.l  #255,d4
+		moveq	#0,d1
+		moveq	#12,d3			| 2-bit code * 4
+		move.w	#255,d4
 
 sampleVOC2Quad:
 		move.b	(a3)+,d1		| 8
 
-firstVOC2Sample:
 		move.b	d1,d0			| 4
-		lsr.b   #4,d0			| 14
-		andi.w	#0x0C,d0		| 4
+		lsr.b	#4,d0			| 14
+		and.w	d3,d0			| 4
 		add.w	d2,d0			| 4
-
-		move.l  (a2,d0.w),d3    | 18	| load delta+index
-		add.w   d3,d2           | 4
-		and.w   d4,d2           | 4
-
-		swap    d3              | 4		| update delta
-		add.w	d3,d5			| 4
-		spl		d3				| 4
-		ext.w	d3				| 4
-		and.w	d3,d5			| 4		| d5 == 0 if d5 < 0
-		cmp.w	d4,d5			| 4		| d4 == 255
-		bls.s	clampVOC20Done	| 8 or 12
-		move.w	d4,d5
+		add.b	3(a2,d0.w),d2	| 14		| next index, wraps at 256
+		add.w	(a2,d0.w),d5	| 14		| value + delta
+		cmp.w	d4,d5			| 4
+		bhi.s	clampVOC20		| 8 (not taken)	| below 0 or above 255
 clampVOC20Done:
-		move.b  (a4,d5.w),(a1)	| 22
+		move.b	(a4,d5.w),(a1)	| 18
 
-secondVOC2Sample:
 		move.b	d1,d0			| 4
-		lsr.b   #2,d0			| 10
-		andi.w	#0x0C,d0		| 4
+		lsr.b	#2,d0			| 10
+		and.w	d3,d0			| 4
 		add.w	d2,d0			| 4
-
-		move.l  (a2,d0.w),d3    | 18	| load delta+index
-		add.w   d3,d2           | 4
-		and.w   d4,d2           | 4
-
-		swap    d3              | 4		| update delta
-		add.w	d3,d5			| 4
-		spl		d3				| 4
-		ext.w	d3				| 4
-		and.w	d3,d5			| 4		| d5 == 0 if d5 < 0
-		cmp.w	d4,d5			| 4		| d4 == 255
-		bls.s	clampVOC21Done	| 8 or 12
-		move.w	d4,d5
+		add.b	3(a2,d0.w),d2	| 14		| next index, wraps at 256
+		add.w	(a2,d0.w),d5	| 14		| value + delta
+		cmp.w	d4,d5			| 4
+		bhi.s	clampVOC21		| 8 (not taken)	| below 0 or above 255
 clampVOC21Done:
-		move.b  (a4,d5.w),2(a1)	| 22
+		move.b	(a4,d5.w),2(a1)	| 22
 
-thirdVOC2Sample:
 		move.b	d1,d0			| 4
-		andi.w	#0x0C,d0		| 4
+		and.w	d3,d0			| 4
 		add.w	d2,d0			| 4
-
-		move.l  (a2,d0.w),d3    | 18	| load delta+index
-		add.w   d3,d2           | 4
-		and.w   d4,d2           | 4
-
-		swap    d3              | 4		| update delta
-		add.w	d3,d5			| 4
-		spl		d3				| 4
-		ext.w	d3				| 4
-		and.w	d3,d5			| 4		| d5 == 0 if d5 < 0
-		cmp.w	d4,d5			| 4		| d4 == 255
-		bls.s	clampVOC22Done	| 8 or 12
-		move.w	d4,d5
+		add.b	3(a2,d0.w),d2	| 14		| next index, wraps at 256
+		add.w	(a2,d0.w),d5	| 14		| value + delta
+		cmp.w	d4,d5			| 4
+		bhi.s	clampVOC22		| 8 (not taken)	| below 0 or above 255
 clampVOC22Done:
-		move.b  (a4,d5.w),4(a1)	| 22
+		move.b	(a4,d5.w),4(a1)	| 22
 
-fourthVOC2Sample:
-		andi.w	#0x03,d1		| 4
 		add.w	d1,d1			| 4
 		add.w	d1,d1			| 4
+		and.w	d3,d1			| 4
 		add.w	d2,d1			| 4
-
-		move.l  (a2,d1.w),d3    | 18	| load delta+index
-		add.w   d3,d2           | 4
-		and.w   d4,d2           | 4
-
-		swap    d3              | 4		| update delta
-		add.w	d3,d5			| 4
-		spl		d3				| 4
-		ext.w	d3				| 4
-		and.w	d3,d5			| 4		| d5 == 0 if d5 < 0
-		cmp.w	d4,d5			| 4		| d4 == 255
-		bls.s	clampVOC23Done	| 8 or 12
-		move.w	d4,d5
+		add.b	3(a2,d1.w),d2	| 14		| next index, wraps at 256
+		add.w	(a2,d1.w),d5	| 14		| value + delta
+		cmp.w	d4,d5			| 4
+		bhi.s	clampVOC23		| 8 (not taken)	| below 0 or above 255
 clampVOC23Done:
-		move.b  (a4,d5.w),6(a1)	| 22
+		move.b	(a4,d5.w),6(a1)	| 22
 
-		addq	#8,a1			| 8
-
-								| = 136 approx
-
-		dbf	d6, sampleVOC2Quad	| 12
+		addq.w	#8,a1			| 8
+		dbf	d6,sampleVOC2Quad	| 10
+								| = 346 per quad
 
 		move.l	a3,0(a0)
 		move.w	d2,4(a0)
 		move.w	d5,6(a0)
 
 		movem.l	(sp)+,d2-d6/a2-a4
-
 		rts
+
+clampVOC20:
+		tst.w	d5				| 4			| negative, or above 255?
+		spl	d5					| 4 or 6	| 4 if negative, 6 if above 255
+		and.w	d4,d5			| 4			| 255 if too high, 0 if negative
+		bra.s	clampVOC20Done	| 10
+								| = 22 negative, 24 too high
+
+clampVOC21:
+		tst.w	d5				| 4			| negative, or above 255?
+		spl	d5					| 4 or 6
+		and.w	d4,d5			| 4			| 255 if too high, 0 if negative
+		bra.s	clampVOC21Done	| 10
+								| = 22 or 24
+
+clampVOC22:
+		tst.w	d5				| 4			| negative, or above 255?
+		spl	d5					| 4 or 6
+		and.w	d4,d5			| 4			| 255 if too high, 0 if negative
+		bra.s	clampVOC22Done	| 10
+								| = 22 or 24
+
+clampVOC23:
+		tst.w	d5				| 4			| negative, or above 255?
+		spl	d5					| 4 or 6
+		and.w	d4,d5			| 4			| 255 if too high, 0 if negative
+		bra.s	clampVOC23Done	| 10
+								| = 22 or 24

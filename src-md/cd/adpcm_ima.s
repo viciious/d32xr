@@ -61,16 +61,16 @@ adpcm_load_bytes_fast_ima:
 		moveq   #0,d1
 		moveq   #0,d3
 
-		move    #0x0F,d4
-		move    #0xF0,d5
- 
+		moveq	#15,d4
+		moveq	#-16,d5			| nibble mask, and btst bit 16 (-16 mod 32)
+
 samplePair:
 
 		move.b	(a5)+,d1		| 8
 		move.b	d1,d0			| 4
 
-		and		d4,d0		    | 4
-		and 	d5,d1		    | 4
+		and		d4,d0			| 4
+		and 	d5,d1			| 4
 
 		lsr.b	#3,d1			| 12
 		add.b	d0,d0			| 4
@@ -78,48 +78,44 @@ samplePair:
 								| = 36
 
 firstSample:
-		move.w  d2,d3			| 4
-		add.w   d0,d3			| 4
-		move.w	(a3,d3.w),d2	| 14	| update index
-
-		add.w   d3,d3			| 4
-		add.l	(a2,d3.w),d6	| 18
-		| The minimum negative step is +-61436:
-		| +-(32767/8 + 32767 + 32767/2 + 32767/4). Values in ranges 
-		| [-61436,-1] and [0x10000,0x1ffff] are all going to have
-		| bit 16 set to 1
-		btst.l  #16,d6			| 6
-		beq.s	clamp0Done		| 10 or 16
-		spl		d3				| 4
-		ext.w	d3				| 4     | d3 is now either 0 or 0xffff
-		move.l  d3,d6			| 4
+		add.w	d0,d2			| 4
+		move.w	(a3,d2.w),d3	| 14	| next index
+		add.w	d2,d2			| 4
+		add.l	(a2,d2.w),d6	| 20
+		btst	d5,d6			| 6	| bit 16
+		beq.s	clamp0Done		| 10 (8 if clipping)
+		spl	d6		| 4 or 6
+		ext.w	d6				| 4	| 0xFFFF or 0
+		swap	d6				| 4
+		clr.w	d6				| 4
+		swap	d6				| 4	| clear the upper word
 clamp0Done:
 		move.w	d6,-(sp)		| 8
 		move.b	(sp)+,d0		| 8
-		move.b  (a4,d0.w),(a1)  | 18
+		move.b	(a4,d0.w),(a1)	| 18
 
 secondSample:
-		move.w  d2,d3			| 4
-		add.w   d1,d3			| 4
-		move.w	(a3,d3.w),d2	| 14	| update index
-
-		add.w   d3,d3			| 4
-		add.l	(a2,d3.w),d6	| 16
-		btst.l  #16,d6			| 6
-		beq.s	clamp1Done		| 10 or 16
-		spl		d3				| 4
-		ext.w	d3				| 4     | d3 is now either 0 or 0xffff
-		move.l  d3,d6			| 4
+		add.w	d1,d3			| 4
+		move.w	(a3,d3.w),d2	| 14	| next index
+		add.w	d3,d3			| 4
+		add.l	(a2,d3.w),d6	| 20
+		btst	d5,d6			| 6	| bit 16
+		beq.s	clamp1Done		| 10 (8 if clipping)
+		spl	d6					| 4 or 6
+		ext.w	d6				| 4	| 0xFFFF or 0
+		swap	d6				| 4
+		clr.w	d6				| 4
+		swap	d6				| 4	| clear the upper word
 clamp1Done:
 		move.w	d6,-(sp)		| 8
 		move.b	(sp)+,d0		| 8
-		move.b  (a4,d0.w),2(a1) | 22
+		move.b	(a4,d0.w),2(a1)	| 22
 
 		addq    #4,a1			| 8
 
-								| = 208-228
+								| = 242 per pair, no clipping; each clipped sample adds 18 (below 0) or 20 (too high)
 
-		dbf	d7, samplePair		| 12
+		dbf	d7, samplePair		| 10 (14 on exit)
 
 		move.l	a5,0(a0)
 		move.w	d2,4(a0)
