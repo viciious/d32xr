@@ -76,37 +76,20 @@ _S_PaintChannel8:
         /* mix r6 stereo samples */
         .p2alignw 2, 0x0009
 mix_loop:
+        /* muls.w reads only the low 16 bits: (sample - 128) << 8 */
+        xor     #0x80,r0
+        shll8   r0
+        muls.w  r0,r13
+        sts     macl,r2         /* left product */
         mov.l   @r5,r1
-
-        /* process one sample -- cont */
-        extu.b  r0,r3
-        add     #-128,r3
-        shll8   r3
-
-        /* muls.w and sts cost 1 cycle more at addr%4==2, so all four */
-        /* are kept at addr%4==0 (mix_loop is 4-byte aligned) */
-
-        /* scale sample for left output */
-        muls.w  r3,r13
-        add     r10,r9          /* position += increment */
-        sts     macl,r0
-        shlr16  r0
-
-        /* scale sample for right output */
-        muls.w  r3,r14
-
-        /* scale sample for left output -- cont */
-        shll16  r0
-        sts     macl,r2
-        add     r0,r1
-
-        /* scale sample for right output -- cont */
         shlr16  r2
-        add     r2,r1
-
-        /* advance position and check for loop */
+        muls.w  r0,r14
+        sts     macl,r3         /* right product */
+        xtrct   r2,r3           /* r3 = left:right */
+        add     r3,r1
         mov.l   r1,@r5
         add     #4,r5
+        add     r10,r9          /* position += increment */
 mix_chk:
         cmp/hs  r11,r9
         bt/s    mix_wrap                /* position >= length */
@@ -117,8 +100,8 @@ mix_next:
         shlr8   r0
         shll2   r0
         shlr8   r0
-        mov.b   @(r0,r8),r0
         dt      r6
+        mov.b   @(r0,r8),r0
         bf      mix_loop
         bra     mix_exit
         nop
@@ -168,6 +151,7 @@ _S_PaintChannel4IMA:
 
         mov     r12,r2          /* save step_index */
         shlr16  r2
+        exts.w  r12,r12         /* 32-bit predictor */
 
         /* calculate left/right volumes from volume, pan, and scale */
         swap.b  r0,r13
@@ -229,9 +213,7 @@ mix4_loop:
         add     r3,r3           /* 2 * nibble */
         add     #1,r3
         muls.w  r1,r3
-        exts.w  r12,r12         /* 32-bit predictor */
         sts     macl,r3         /* diff, at addr%4==0 */
-        mov     #-128,r1
         /* if (nibble & 8) step = -step */
         bt/s    1f
         shar    r3              /* diff / 2 */
@@ -242,18 +224,16 @@ mix4_loop:
         add     r3,r12          /* predictor += diff */
 
         /* clamp to -32768:32767 */
-        shll8   r1
-        cmp/ge  r1,r12
-        bf/s    2f              /* sample < -32768 */
-        not     r1,r1
-        cmp/gt  r1,r12
-        bt/s    3f              /* sample > 32767 */
+        shll2   r2              /* index *= 4 */
+        exts.w  r12,r1
+        cmp/eq  r1,r12
+        bf      2f              /* out of 16-bit range */
 4:
         /* step_index += index_table[nibble] */
         mov.l   _index_table,r1
-        shll2   r2              /* index *= 4 */
         add     r2,r0
         mov.b   @(r0,r1),r2
+        extu.b  r2,r2           /* index = (uint8_t)index */
 
         .p2alignw 2, 0x0009
 mix4_gets:
@@ -262,28 +242,17 @@ mix4_gets:
 
         /* scale sample for left output */
         muls.w  r12,r13
+        add     r10,r9          /* position += increment */
         mov.l   @r5,r1
         sts     macl,r3
-        add     r10,r9          /* position += increment */
-
-        /* scale sample for right output */
         muls.w  r12,r14
-
-        /* scale sample for left output -- cont */
         shlr16  r3
         sts     macl,r0
-        shll16  r3
-
-        /* scale sample for right output -- cont */
-        shlr16  r0
-        add     r0,r3
-
-        /* write left and right output */
-        add     r3,r1
         cmp/hs  r11,r9
+        xtrct   r3,r0           /* r0 = left:right */
+        add     r0,r1
         mov.l   r1,@r5
 
-        extu.b  r2,r2                   /* index = (uint8_t)index */
 
         /* advance position */
 
@@ -313,12 +282,13 @@ mix4_exit:
         rts
         mov     r6,r0
 2:
-        not     r1,r1
+        shll    r12             /* T = sign */
+        subc    r12,r12         /* 0 or -1 */
+        mov     #-128,r1
+        shll8   r1
+        not     r1,r1           /* 0x7FFF */
         bra     4b
-        mov     r1,r12          /* clamp sample to -32768 */
-3:
-        bra     4b
-        mov     r1,r12          /* clamp sample to  32767 */
+        xor     r1,r12          /* 32767 or -32768 */
         bra     mix4_gets
         nop
 
@@ -347,6 +317,7 @@ _S_PaintChannel4IMA2x:
 
         mov     r12,r2          /* save step_index */
         shlr16  r2
+        exts.w  r12,r12         /* 32-bit predictor */
 
         add     r10,r10         /* increment *= 2 */
 
@@ -357,9 +328,8 @@ _S_PaintChannel4IMA2x:
  
         /* LINEAR_CROSSFADE */
         mulu.w  r7,r13
-        mov     #0xFF,r1
-        extu.b  r1,r1
-        sub     r0,r1           /* 255 - pan */
+        not     r0,r1
+        extu.b  r1,r1           /* 255 - pan */
         sts     macl,r7         /* ch_vol * scale */
 
         mulu.w  r0,r7
@@ -410,9 +380,7 @@ mix4_loop2x:
         add     r3,r3           /* 2 * nibble */
         add     #1,r3
         muls.w  r1,r3
-        exts.w  r12,r12         /* 32-bit predictor */
         sts     macl,r3         /* diff, at addr%4==0 */
-        mov     #-128,r1
         /* if (nibble & 8) step = -step */
         bt/s    1f
         shar    r3              /* diff / 2 */
@@ -423,18 +391,16 @@ mix4_loop2x:
         add     r3,r12          /* predictor += diff */
 
         /* clamp to -32768:32767 */
-        shll8   r1
-        cmp/ge  r1,r12
-        bf/s    2f              /* sample < -32768 */
-        not     r1,r1
-        cmp/gt  r1,r12
-        bt/s    3f              /* sample > 32767 */
+        shll2   r2              /* index *= 4 */
+        exts.w  r12,r1
+        cmp/eq  r1,r12
+        bf      2f              /* out of 16-bit range */
 4:
         /* step_index += index_table[nibble] */
         mov.l   _index_table,r1
-        shll2   r2              /* index *= 4 */
         add     r2,r0
         mov.b   @(r0,r1),r2
+        extu.b  r2,r2           /* index = (uint8_t)index */
 
         .p2alignw 2, 0x0009
 mix4_gets2x:
@@ -443,33 +409,21 @@ mix4_gets2x:
 
         /* scale sample for left output */
         muls.w  r12,r13
+        add     r10,r9          /* position += increment */
         mov.l   @r5,r1
         sts     macl,r3
-        dt      r6
-
-        /* scale sample for right output */
         muls.w  r12,r14
-
-        /* scale sample for left output -- cont */
         shlr16  r3
         sts     macl,r0
-        shll16  r3
-        add     r10,r9          /* position += increment */
-
-        /* scale sample for right output -- cont */
-        shlr16  r0
-        add     r0,r3
-
-        /* write left and right output */
-        add     r3,r1
+        dt      r6
+        xtrct   r3,r0           /* r0 = left:right */
+        add     r0,r1
         mov.l   r1,@r5
-
-        mov.l   @(4,r5),r1
         cmp/hs  r11,r9
-        add     r3,r1
+        mov.l   @(4,r5),r1
+        add     r0,r1
         mov.l   r1,@(4,r5)
 
-        extu.b  r2,r2                   /* index = (uint8_t)index */
 
         /* advance position */
 
@@ -499,12 +453,13 @@ mix4_exit2x:
         rts
         mov     r6,r0
 2:
-        not     r1,r1
+        shll    r12             /* T = sign */
+        subc    r12,r12         /* 0 or -1 */
+        mov     #-128,r1
+        shll8   r1
+        not     r1,r1           /* 0x7FFF */
         bra     4b
-        mov     r1,r12          /* clamp sample to -32768 */
-3:
-        bra     4b
-        mov     r1,r12          /* clamp sample to  32767 */
+        xor     r1,r12          /* 32767 or -32768 */
         bra     mix4_gets2x
         nop
 
