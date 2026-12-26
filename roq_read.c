@@ -231,17 +231,15 @@ static char *roq_apply_sld(roq_parse_ctx* ctx, short * restrict _dst, char* buf)
 
 		for (j = 0; j < 2; j++)
 		{
-			int a;
+			uint32_t a, b;
 
- 			a = cell0->rgb555x2[j];
-			dst[2] = dst2[2] = a;
-			a = (((uint16_t)a)<<16)|((uint16_t)(a>>16)); // swap.w a,a
-			dst[0] = dst2[0] = a;
+			a = cell0->rgb555x2[j];
+			dst[0] = dst2[0] = (a & 0xffff0000u) | (a >> 16);
+			dst[1] = dst2[1] = (a << 16) | (a & 0xffff);
 
-			a = cell1->rgb555x2[j];
-			dst[1] = dst2[1] = a;
-			a = (((uint16_t)a)<<16)|((uint16_t)(a>>16)); // swap.w a,a
-			dst[3] = dst2[3] = a;
+			b = cell1->rgb555x2[j];
+			dst[2] = dst2[2] = (b & 0xffff0000u) | (b >> 16);
+			dst[3] = dst2[3] = (b << 16) | (b & 0xffff);
 
 			dst += pitch;
 			dst2 += pitch;
