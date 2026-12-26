@@ -410,9 +410,7 @@ do_main:
         move.w  #0x2000,sr          /* enable ints */
 
 main_loop_start:
-        move.w  0xA15100,d0
-        or.w    #0x8000,d0
-        move.w  d0,0xA15100         /* set FM - allow SH2 access to MARS hw */
+        bset    #7,0xA15100         /* set FM - allow SH2 access to MARS hw */
         move.l  #0,0xA15120         /* let Master SH2 run */
 
 main_loop:
@@ -491,8 +489,7 @@ handle_req:
         jmp     prireqtbl(pc,d1.w)
 | unknown command
 no_cmd:
-        move.w  #0,0xA15120         /* done */
-        bra     main_loop
+        bra     req_done
 
         .align  2
  prireqtbl:
@@ -554,6 +551,15 @@ handle_sec_req:
         move.w  #0,0xA15124         /* done */
         bra     main_loop
 
+| shared request exits
+req_done_ei:
+        move.w  #0,0xA15120         /* done */
+        move.w  #0x2000,sr          /* enable ints */
+        bra     main_loop
+req_done:
+        move.w  #0,0xA15120         /* done */
+        bra     main_loop
+
 read_sram:
         move.w  #0x2700,sr          /* disable ints */
         moveq   #0,d0
@@ -608,9 +614,7 @@ exit_rd_sram:
         clr_rv
         sh2_cont
         move.w  d1,0xA15122         /* COMM2 holds return byte */
-        move.w  #0,0xA15120         /* done */
-        move.w  #0x2000,sr          /* enable ints */
-        bra     main_loop
+        bra     req_done_ei
 
 write_sram:
         move.w  #0x2700,sr          /* disable ints */
@@ -666,9 +670,7 @@ wr_med_sram:
 exit_wr_sram:
         clr_rv
         sh2_cont
-        move.w  #0,0xA15120         /* done */
-        move.w  #0x2000,sr          /* enable ints */
-        bra     main_loop
+        bra     req_done_ei
 
 set_rom_bank:
         move.l  a0,d3
@@ -708,9 +710,7 @@ start_music:
         btst    #0,d0               /* check if we read from CD */
         beq     07f
 
-        move.w  0xA15100,d0
-        eor.w   #0x8000,d0
-        move.w  d0,0xA15100         /* unset FM - disallow SH2 access to FB */
+        bclr    #7,0xA15100         /* unset FM - disallow SH2 access to FB */
 
         /* copy frame buffer string to local buffer */
         move.l  MARS_UNUSED_LNTBL,d0/* data offset in framebuffer */
@@ -721,9 +721,7 @@ start_music:
         move.b  (a0)+,(a1)+
         bne.b   00b
 
-        move.w  0xA15100,d0
-        or.w    #0x8000,d0
-        move.w  d0,0xA15100         /* set FM - allow SH2 access to FB */
+        bset    #7,0xA15100         /* set FM - allow SH2 access to FB */
 
         move.w  0xA15120,d0         /* COMM0 */
         btst    #1,d0               /* check if we read SPCM */
@@ -747,9 +745,8 @@ start_music:
 
         tst.w   fm_rep
         bne.w   main_loop           /* a looping track */
-        move.w  #0,0xA15120         /* done */
+        bra     req_done
  
-        bra     main_loop
 
 01:
         /* CD VGM playback */
@@ -931,8 +928,7 @@ start_cd:
         move.l  d0,-(sp)            /* push the cdtrack */
         jsr     MegaSD_PlayCDTrack
         lea     8(sp),sp            /* clear the stack */
-        move.w  #0,0xA15120         /* done */
-        bra     main_loop
+        bra     req_done
 
 9:
         tst.w   cd_ok
@@ -985,8 +981,7 @@ start_cd:
         beq.b   1b                  /* wait for acknowledge byte in sub comm port */
         move.b  #0x00,0xA1200E      /* acknowledge receipt of command result */
 2:
-        move.w  #0,0xA15120         /* done */
-        bra     main_loop
+        bra     req_done
 
 stop_music:
         tst.w   use_cd
@@ -1044,16 +1039,14 @@ stop_fm:
         clr.w   fm_rep
         clr.w   fm_stream
 
-        move.w  #0,0xA15120         /* done */
-        bra     main_loop
+        bra     req_done
 
 stop_cd:
         tst.w   megasd_num_cdtracks
         beq     3f                  /* no MD+ */
 
         jsr     MegaSD_PauseCD
-        move.w  #0,0xA15120         /* done */
-        bra     main_loop
+        bra     req_done
 
 3:
         tst.w   cd_ok
@@ -1068,8 +1061,7 @@ stop_cd:
         beq.b   1b                  /* wait for acknowledge byte in sub comm port */
         move.b  #0x00,0xA1200E      /* acknowledge receipt of command result */
 2:
-        move.w  #0,0xA15120         /* done */
-        bra     main_loop
+        bra     req_done
 
 read_mouse:
         tst.b   d0
@@ -1136,8 +1128,7 @@ read_cdstate:
         or.w    d1,d0
 
         move.w  d0,0xA15122
-        move.w  #0,0xA15120         /* done */
-        bra     main_loop
+        bra     req_done
 
 9:
         tst.w   cd_ok
@@ -1176,13 +1167,11 @@ read_cdstate:
         lsl.l   #2,d0
         or.w    cd_ok,d0
         move.w  d0,0xA15122
-        move.w  #0,0xA15120         /* done */
-        bra     main_loop
+        bra     req_done
 
 set_usecd:
         move.w  0xA15122,use_cd     /* COMM2 holds the new value */
-        move.w  #0,0xA15120         /* done */
-        bra     main_loop
+        bra     req_done
 
 get_music_status:
         moveq   #0,d1
@@ -1193,9 +1182,8 @@ get_music_status:
         move.b  d1,0xA15122         /* FM playback status in lower byte */
         jsr     scd_get_spcm_playback_status
         move.b  d0,0xA15123         /* SPCM playback status in upper byte */
-        move.w  #0,0xA15120         /* done */
+        bra     req_done
 
-        bra     main_loop
 
 | network support functions
 
@@ -1276,8 +1264,7 @@ init_serial:
         clr.w   net_wbix
         move.l  #ext_serial,extint  /* serial read data ready handler */
         move.w  #0x8B08,0xC00004    /* reg 11 = IE2 (enable EXT INT), full scroll */
-        move.w  #0,0xA15120         /* done */
-        bra     main_loop
+        bra     req_done
 
 init_link:
         move.w  #0xF000,ctrl2_val   /* port 1 ID = SEGA_CTRL_NONE */
@@ -1292,8 +1279,7 @@ init_link:
         clr.w   net_wbix
         move.l  #ext_link,extint    /* TH INT handler */
         move.w  #0x8B08,0xC00004    /* reg 11 = IE2 (enable EXT INT), full scroll */
-        move.w  #0,0xA15120         /* done */
-        bra     main_loop
+        bra     req_done
 
 read_serial:
         move.w  #0x2700,sr          /* disable ints */
@@ -1311,9 +1297,7 @@ read_serial:
         move.w  #0xFF00,d0          /* set status:data to 0xFF00 (no data available) */
 2:
         move.w  d0,0xA15122         /* return received status:data in COMM2 */
-        move.w  #0,0xA15120         /* done */
-        move.w  #0x2000,sr          /* enable ints */
-        bra     main_loop
+        bra     req_done_ei
 
 read_link:
         move.w  #0x2700,sr          /* disable ints */
@@ -1337,9 +1321,7 @@ read_link:
         move.w  #0xFF00,d0          /* set status:data to 0xFF00 (no data available) */
 2:
         move.w  d0,0xA15122         /* return received byte and status in COMM2 */
-        move.w  #0,0xA15120         /* done */
-        move.w  #0x2000,sr          /* enable ints */
-        bra     main_loop
+        bra     req_done_ei
 
 write_serial:
         move.w  #0x2700,sr          /* disable ints */
@@ -1353,14 +1335,10 @@ write_serial:
 1:
         move.b  d0,NET_SSND         /* Send byte */
         move.w  #0,0xA15122         /* okay */
-        move.w  #0,0xA15120         /* done */
-        move.w  #0x2000,sr          /* enable ints */
-        bra     main_loop
+        bra     req_done_ei
 2:
         move.w  net_link_timeout,0xA15122    /* timeout */
-        move.w  #0,0xA15120         /* done */
-        move.w  #0x2000,sr          /* enable ints */
-        bra     main_loop
+        bra     req_done_ei
 
 write_link:
         move.w  #0x2700,sr          /* disable ints */
@@ -1423,18 +1401,14 @@ write_link:
         nop
         move.b  #0xA0,NET_CTRL      /* all pins inputs except TR, TH INT allowed */
         move.w  #0,0xA15122         /* okay */
-        move.w  #0,0xA15120         /* done */
-        move.w  #0x2000,sr          /* enable ints */
-        bra     main_loop
+        bra     req_done_ei
 9:
         move.b  #0x20,NET_PORT      /* TR set */
         nop
         nop
         move.b  #0xA0,NET_CTRL      /* all pins inputs except TR, TH INT allowed */
         move.w  #0xFFFF,0xA15122    /* timeout */
-        move.w  #0,0xA15120         /* done */
-        move.w  #0x2000,sr          /* enable ints */
-        bra     main_loop
+        bra     req_done_ei
 
 
 net_getbyte:
@@ -1442,24 +1416,21 @@ net_getbyte:
         bmi.w   read_serial
         bne.w   read_link
         move.w  #0xFF00,0xA15122    /* nothing */
-        move.w  #0,0xA15120         /* done */
-        bra     main_loop
+        bra     req_done
 
 net_putbyte:
         tst.b   net_type
         bmi.w   write_serial
         bne.w   write_link
         move.w  #0xFFFF,0xA15122    /* timeout */
-        move.w  #0,0xA15120         /* done */
-        bra     main_loop
+        bra     req_done
 
 net_setup:
         move.b  d0,net_type
         tst.b   net_type
         bmi.w   init_serial
         bne.w   init_link
-        move.w  #0,0xA15120         /* done */
-        bra     main_loop
+        bra     req_done
 
 net_cleanup:
         clr.b   net_type
@@ -1472,17 +1443,14 @@ net_cleanup:
         nop
         nop
         move.b  #0x40,NET_PORT
-        move.w  #0,0xA15120         /* done */
-        bra     main_loop
+        bra     req_done
 
 set_font_pal:
         lea     0xC00000,a1         /* VDP data reg */
         move.w  #0x8F02,4(a1)       /* set INC to 2 */
         move.l  #0xC0000000,4(a1)   /* write CRAM address 0 */
 
-        move.w  0xA15100,d1
-        eor.w   #0x8000,d1
-        move.w  d1,0xA15100         /* unset FM - disallow SH2 access to FB */
+        bclr    #7,0xA15100         /* unset FM - disallow SH2 access to FB */
 
         lea     MARS_UNUSED_LNTBL,a0
         moveq   #15,d0
@@ -1490,17 +1458,12 @@ set_font_pal:
         move.w	(a0)+,(a1)
         dbf     d0,0b
 
-        move.w  0xA15100,d1
-        or.w    #0x8000,d1
-        move.w  d1,0xA15100         /* set FM - allow SH2 access to FB */
+        bset    #7,0xA15100         /* set FM - allow SH2 access to FB */
 
-        move.w  #0,0xA15120         /* done */
-        bra     main_loop
+        bra     req_done
 
 set_font_data:
-        move.w  0xA15100,d1
-        eor.w   #0x8000,d1
-        move.w  d1,0xA15100         /* unset FM - disallow SH2 access to FB */
+        bclr    #7,0xA15100         /* unset FM - disallow SH2 access to FB */
 
         move.l  MARS_UNUSED_LNTBL,d1/* data offset in framebuffer */
         lea     MARS_FRAMEBUFFER,a0
@@ -1533,17 +1496,12 @@ set_font_data:
         lea     224(a0),a0
         dbf     d0,0b
 
-        move.w  0xA15100,d1
-        or.w    #0x8000,d1
-        move.w  d1,0xA15100         /* set FM - allow SH2 access to FB */
+        bset    #7,0xA15100         /* set FM - allow SH2 access to FB */
 
-        move.w  #0,0xA15120         /* done */
-        bra     main_loop
+        bra     req_done
 
 put_str:
-        move.w  0xA15100,d1
-        eor.w   #0x8000,d1
-        move.w  d1,0xA15100         /* unset FM - disallow SH2 access to FB */
+        bclr    #7,0xA15100         /* unset FM - disallow SH2 access to FB */
 
         move.l  MARS_UNUSED_LNTBL,d1/* data offset in framebuffer */
         lea     MARS_FRAMEBUFFER,a1
@@ -1569,9 +1527,7 @@ put_str:
         tst.b   (a1)
         bne.b   1b
 
-        move.w  0xA15100,d0
-        or.w    #0x8000,d0
-        move.w  d0,0xA15100         /* set FM - allow SH2 access to FB */
+        bset    #7,0xA15100         /* set FM - allow SH2 access to FB */
 
         move.w  0xA15120,d0
 
@@ -1589,53 +1545,39 @@ put_str:
         bra     main_loop
 
 set_bank_page:
-        move.w  d0,d1
-        andi.l  #0x07,d0            /* bank number */
-        lsr.w   #3,d1               /* page number */
-        andi.l  #0x1f,d1
-        cmpi.b  #7,d0
-        bne.b   1f
-        move.b  d1,bnk7_save
-1:
-        lea     0xA130F0,a0
-        add.l   d0,d0
-        lea     1(a0,d0.l),a0
-        move.w  #0x2700,sr          /* disable ints */
-        sh2_wait
-        set_rv
-        move.b  d1,(a0)
-        clr_rv
-        sh2_cont
-        move.w  #0x2000,sr          /* enable ints */
-        move.w  #0,0xA15120         /* release SH2 now */
-        bra     main_loop
+        bsr     switch_bank
+        bra     req_done            /* release SH2 */
 
 set_bank_page_sec:
-        move.w  d0,d1
-        andi.l  #0x07,d0            /* bank number */
-        lsr.w   #3,d1               /* page number */
-        andi.l  #0x1f,d1
-        cmpi.b  #7,d0
-        bne.b   1f
-        move.b  d1,bnk7_save
-1:
-        lea     0xA130F0,a0
-        add.l   d0,d0
-        lea     1(a0,d0.l),a0
-        move.w  #0x2700,sr          /* disable ints */
-        sh2_wait
-        set_rv
-        move.b  d1,(a0)
-        clr_rv
-        sh2_cont
-        move.w  #0x2000,sr          /* enable ints */
+        bsr     switch_bank
         move.w  #0x1000,0xA15124    /* release SH2 now */
         bra     main_loop
 
+| d0 = command word: bank number in bits 0-2, page number in bits 3-7
+switch_bank:
+        move.w  d0,d1
+        andi.l  #0x07,d0            /* bank number */
+        lsr.w   #3,d1               /* page number */
+        andi.l  #0x1f,d1
+        cmpi.b  #7,d0
+        bne.b   1f
+        move.b  d1,bnk7_save
+1:
+        lea     0xA130F0,a0
+        add.l   d0,d0
+        lea     1(a0,d0.l),a0
+        move.w  #0x2700,sr          /* disable ints */
+        sh2_wait
+        set_rv
+        move.b  d1,(a0)
+        clr_rv
+        sh2_cont
+        move.w  #0x2000,sr          /* enable ints */
+        rts
+
 net_set_link_timeout:
         move.w  0xA15122,net_link_timeout
-        move.w  #0,0xA15120         /* release SH2 now */
-        bra     main_loop
+        bra     req_done
 
 set_music_volume:
         tst.w   megasd_num_cdtracks
@@ -1669,8 +1611,7 @@ set_music_volume:
         beq.b   3b                  /* wait for acknowledge byte in sub comm port */
         move.b  #0x00,0xA1200E      /* acknowledge receipt of command result */
 4:
-        move.w  #0,0xA15120         /* done */
-        bra     main_loop
+        bra     req_done
 
 ctl_md_vdp:
         andi.w  #255,d0
@@ -1680,15 +1621,12 @@ ctl_md_vdp:
         cmp.w   #0,init_vdp_latch
         bpl.b   0b
 
-        move.w  #0,0xA15120         /* done */
-        bra     main_loop
+        bra     req_done
 
 cpy_md_vram:
         mute_pcm
 
-        move.w  0xA15100,d1
-        eor.w   #0x8000,d1
-        move.w  d1,0xA15100         /* unset FM - disallow SH2 access to FB */
+        bclr    #7,0xA15100         /* unset FM - disallow SH2 access to FB */
 
         lea     0xA15120,a1         /* 32x comm0 port */
 
@@ -1717,13 +1655,7 @@ store_column_loop:
         lea     0xC00000,a0         /* vdp data port */
         move.w  #0x8F02,4(a0)       /* set INC to 2 */
 
-        #mulu.w  #224,d1
-        lsl.w   #5,d1
-        move    d1,d2
-        add     d2,d2
-        add     d2,d1
-        add     d2,d2
-        add     d2,d1
+        mulu.w  #224,d1
 
         lsl.l   #2,d1               /* get top two bits of offset into high word */
         lsr.w   #2,d1
@@ -1745,24 +1677,9 @@ store_column_loop:
         bra.w   store_column_next
 2:
         subi.l  #280,d1
-        #mulu.w  #224,d1
-        lsl.w   #5,d1
-        move    d1,d2
-        add     d2,d2
-        add     d2,d1
-        add     d2,d2
-        add     d2,d1
+        mulu.w  #224,d1
 
-        lea     aux_store,a0
-        tst.w   cd_ok
-        beq     20f                 /* couldn't init cd */
-
-        moveq   #0,d0
-        move.l  d0,-(sp)
-        jsr     scd_switch_to_bank
-        lea     4(sp),sp
-        lea     COL_STORE,a0        /* use the word ram for column storage */
-20:
+        bsr     col_store_base      /* a0 = column storage */
         lea     0(a0,d1.l),a0
         move.w  #27,d0
 3:
@@ -1785,14 +1702,11 @@ store_columns_done:
         bra.w   4f
 
 4:
-        move.w  0xA15100,d0
-        or.w    #0x8000,d0
-        move.w  d0,0xA15100         /* set FM - allow SH2 access to FB */
+        bset    #7,0xA15100         /* set FM - allow SH2 access to FB */
 
         unmute_pcm
 
-        move.w  #0,0xA15120         /* done */
-        bra     main_loop
+        bra     req_done
 
 5:
         movem.l d6-d7,-(sp)
@@ -1823,25 +1737,14 @@ copy_from_column:
         cmpi.l  #280,d1             /* vram or wram? */
         bhs.w   copy_from_wram
 
-        #mulu.w  #224,d1
-        lsl.w   #5,d1
-        move    d1,d2
-        add     d2,d2
-        add     d2,d1
-        add     d2,d2
-        add     d2,d1
+        mulu.w  #224,d1
 
         lea     0xC00000,a0         /* vdp data port */
         move.w  #0x8F02,4(a0)       /* set INC to 2 */
 
         add.l   d0,d1
 
-        #mulu.w  #160,d0
-        lsl.l   #5,d0
-        move.l  d0,d2
-        add.l   d2,d2
-        add.l   d2,d2
-        add.l   d2,d0
+        mulu.w  #160,d0
 
         lea     0(a2,d0.l),a2
 
@@ -1876,33 +1779,14 @@ copy_from_vram_short:
 
 copy_from_wram:
         subi.l  #280,d1
-        #mulu.w  #224,d1
-        lsl.w   #5,d1
-        move    d1,d2
-        lsl.w   #1,d2
-        add     d2,d1
-        lsl.w   #1,d2
-        add     d2,d1
+        mulu.w  #224,d1
         add.l   d0,d1
 
-        #mulu.w  #160,d0
-        lsl.l   #5,d0
-        move    d0,d2
-        lsl.l   #2,d2
-        add.l   d2,d0
+        mulu.w  #160,d0
 
         lea     0(a2,d0.l),a2
 
-        lea     aux_store,a0
-        tst.w   cd_ok
-        beq     copy_from_wram_source
-
-        moveq   #0,d0
-        move.l  d0,-(sp)
-        jsr     scd_switch_to_bank
-        lea     4(sp),sp
-        lea     COL_STORE,a0        /* use the word ram for column storage */
-copy_from_wram_source:
+        bsr     col_store_base      /* a0 = column storage */
         lea     0(a0,d1.l),a0
 
         move.w  d4,d0
@@ -1933,14 +1817,11 @@ copy_from_next:
         bne.w   copy_from_column
 
         movem.l (sp)+,d6-d7
-        move.w  0xA15100,d0
-        or.w    #0x8000,d0
-        move.w  d0,0xA15100         /* set FM - allow SH2 access to FB */
+        bset    #7,0xA15100         /* set FM - allow SH2 access to FB */
 
         unmute_pcm
 
-        move.w  #0,0xA15120         /* done */
-        bra     main_loop
+        bra     req_done
 
 swap_column_setup:
         movem.l d6-d7,-(sp)
@@ -1964,13 +1845,7 @@ swap_column_loop:
         lea     0xC00000,a0         /* vdp data port */
         move.w  #0x8F02,4(a0)       /* set INC to 2 */
 
-        #mulu.w  #224,d1
-        lsl.w   #5,d1
-        move    d1,d2
-        add     d2,d2
-        add     d2,d1
-        add     d2,d2
-        add     d2,d1
+        mulu.w  #224,d1
 
         lsl.l   #2,d1               /* get top two bits of offset into high word */
         lsr.w   #2,d1
@@ -2008,42 +1883,12 @@ swap_column_loop:
         lea     2560(a2),a2
         dbra    d0,111b
 
-        move.w  #27,d0
-        lea     -224*2(a1),a1
-        adda.l  #-320*224,a2
-112:
-        /* swap buffer to screen */
-        move.w  (a1)+,(a2)          /* next word */
-        move.w  (a1)+,320(a2)       /* next word */
-        move.w  (a1)+,640(a2)       /* next word */
-        move.w  (a1)+,960(a2)       /* next word */
-        move.w  (a1)+,1280(a2)      /* next word */
-        move.w  (a1)+,1600(a2)      /* next word */
-        move.w  (a1)+,1920(a2)      /* next word */
-        move.w  (a1)+,2240(a2)      /* next word */
-        lea     2560(a2),a2
-        dbra    d0,112b
-        bra.w   swap_column_next
+        bra.w   swap_buf_to_screen
 12:
         subi.l  #280,d1
-        #mulu.w  #224,d1
-        lsl.w   #5,d1
-        move    d1,d2
-        add     d2,d2
-        add     d2,d1
-        add     d2,d2
-        add     d2,d1
+        mulu.w  #224,d1
 
-        lea     aux_store,a0
-        tst.w   cd_ok
-        beq     121f                /* couldn't init cd */
-
-        moveq   #0,d0
-        move.l  d0,-(sp)
-        jsr     scd_switch_to_bank
-        lea     4(sp),sp
-        lea     COL_STORE,a0        /* use the word ram for column storage */
-121:
+        bsr     col_store_base      /* a0 = column storage */
         lea     0(a0,d1.l),a0
         move.w  #27,d0
         lea     col_swap,a1
@@ -2074,6 +1919,7 @@ swap_column_loop:
         lea     2560(a2),a2
         dbra    d0,131b
 
+swap_buf_to_screen:                 /* shared by the VRAM and WRAM swaps */
         move.w  #27,d0
         lea     -224*2(a1),a1
         adda.l  #-320*224,a2
@@ -2096,14 +1942,24 @@ swap_column_next:
 swap_columns_done:
         movem.l (sp)+,d6-d7
 14:
-        move.w  0xA15100,d0
-        or.w    #0x8000,d0
-        move.w  d0,0xA15100         /* set FM - allow SH2 access to FB */
+        bset    #7,0xA15100         /* set FM - allow SH2 access to FB */
 
         unmute_pcm
 
-        move.w  #0,0xA15120         /* done */
-        bra     main_loop
+        bra     req_done
+
+| returns a0 = column storage: word ram if the CD was initialized, else aux_store
+col_store_base:
+        lea     aux_store,a0
+        tst.w   cd_ok
+        beq.b   1f                  /* couldn't init cd */
+        moveq   #0,d0
+        move.l  d0,-(sp)
+        jsr     scd_switch_to_bank
+        lea     4(sp),sp
+        lea     COL_STORE,a0        /* use the word ram for column storage */
+1:
+        rts
 
 load_sfx:
         /* fetch sample length */
@@ -2189,16 +2045,14 @@ get_sfx_status:
         jsr     scd_get_playback_status
 
         move.w  d0,0xA15122         /* state */
-        move.w  #0,0xA15120         /* done */
+        bra     req_done
 
-        bra     main_loop
 
 sfx_clear:
         jsr     scd_queue_clear_pcm
 
-        move.w  #0,0xA15120         /* done */
+        bra     req_done
 
-        bra     main_loop
 
 update_sfx:
         /* set source id */
@@ -2254,23 +2108,19 @@ store_bytes:
         lea     MARS_FRAMEBUFFER,a2
         lea     aux_store,a1
         
+copy_bytes:                         /* shared by store_bytes and load_bytes */
         move.l  d1,-(sp)            /* length */
         move.l  a2,-(sp)            /* source */
         move.l  a1,-(sp)            /* destination */
 
-        move.w  0xA15100,d0
-        eor.w   #0x8000,d0
-        move.w  d0,0xA15100         /* unset FM - disallow SH2 access to FB */
+        bclr    #7,0xA15100         /* unset FM - disallow SH2 access to FB */
 
         jsr     memcpy
         lea     12(sp),sp           /* clear the stack */
 
-        move.w  0xA15100,d0
-        or.w    #0x8000,d0
-        move.w  d0,0xA15100         /* set FM - allow SH2 access to FB */
+        bset    #7,0xA15100         /* set FM - allow SH2 access to FB */
 
-        move.w  #0,0xA15120         /* done */
-        bra     main_loop
+        bra     req_done
 
 load_bytes:
         moveq   #0,d1
@@ -2279,31 +2129,13 @@ load_bytes:
         lea     MARS_FRAMEBUFFER,a1
         lea     aux_store,a2
 
-        move.l  d1,-(sp)            /* length */
-        move.l  a2,-(sp)            /* source */
-        move.l  a1,-(sp)            /* destination */
-
-        move.w  0xA15100,d0
-        eor.w   #0x8000,d0
-        move.w  d0,0xA15100         /* unset FM - disallow SH2 access to FB */
-
-        jsr     memcpy
-        lea     12(sp),sp           /* clear the stack */
-
-        move.w  0xA15100,d0
-        or.w    #0x8000,d0
-        move.w  d0,0xA15100         /* set FM - allow SH2 access to FB */
-
-        move.w  #0,0xA15120         /* done */
-        bra     main_loop
+        bra     copy_bytes
 
 open_cd_file_by_name:
         mute_pcm
         jsr vgm_stop_samples
 
-        move.w  0xA15100,d0
-        eor.w   #0x8000,d0
-        move.w  d0,0xA15100         /* unset FM - disallow SH2 access to FB */
+        bclr    #7,0xA15100         /* unset FM - disallow SH2 access to FB */
 
         move.l  MARS_UNUSED_LNTBL,d0/* data offset in framebuffer */
         lea     MARS_FRAMEBUFFER,a1
@@ -2314,14 +2146,11 @@ open_cd_file_by_name:
         move.l  d0,0xA15128         /* length => COMM8 */
         move.l  d1,0xA1512C         /* offset => COMM12 */
 
-        move.w  0xA15100,d0
-        or.w    #0x8000,d0
-        move.w  d0,0xA15100         /* set FM - allow SH2 access to FB */
+        bset    #7,0xA15100         /* set FM - allow SH2 access to FB */
 
         unmute_pcm
 
-        move.w  #0,0xA15120         /* done */
-        bra     main_loop
+        bra     req_done
 
 open_cd_file_by_handle:
         move.l  0xA15128,d0         /* length => COMM8 */
@@ -2332,16 +2161,13 @@ open_cd_file_by_handle:
         jsr     scd_open_gfile_by_length_offset
         lea     8(sp),sp            /* clear the stack */
 
-        move.w  #0,0xA15120         /* done */
-        bra     main_loop
+        bra     req_done
 
 read_cd_file:
         mute_pcm
         jsr     vgm_stop_samples
 
-        move.w  0xA15100,d0
-        eor.w   #0x8000,d0
-        move.w  d0,0xA15100         /* unset FM - disallow SH2 access to FB */
+        bclr    #7,0xA15100         /* unset FM - disallow SH2 access to FB */
 
         lea     MARS_FRAMEBUFFER,a1
         move.l  0xA15128,d0         /* length in COMM8 */
@@ -2351,14 +2177,11 @@ read_cd_file:
         lea     8(sp),sp            /* clear the stack */
         move.l  d0,0xA15128         /* length => COMM8 */
 
-        move.w  0xA15100,d0
-        or.w    #0x8000,d0
-        move.w  d0,0xA15100         /* set FM - allow SH2 access to FB */
+        bset    #7,0xA15100         /* set FM - allow SH2 access to FB */
 
         unmute_pcm
 
-        move.w  #0,0xA15120         /* done */
-        bra     main_loop
+        bra     req_done
 
 seek_cd_file:
         moveq   #0,d0
@@ -2370,15 +2193,12 @@ seek_cd_file:
         lea     8(sp),sp            /* clear the stack */
         move.l  d0,0xA15128         /* position => COMM8 */
 
-        move.w  #0,0xA15120         /* done */
-        bra     main_loop
+        bra     req_done
 
 load_sfx_cd_fileofs:
         jsr     scd_init_pcm        /* FIXME: find a better place for it */
 
-        move.w  0xA15100,d0
-        eor.w   #0x8000,d0
-        move.w  d0,0xA15100         /* unset FM - disallow SH2 access to FB */
+        bclr    #7,0xA15100         /* unset FM - disallow SH2 access to FB */
 
         move.l  MARS_UNUSED_LNTBL,d0/* data offset in framebuffer */
         lea     MARS_FRAMEBUFFER,a1
@@ -2396,18 +2216,13 @@ load_sfx_cd_fileofs:
         jsr     scd_upload_buf_fileofs
         lea     16(sp),sp
 
-        move.w  0xA15100,d0
-        or.w    #0x8000,d0
-        move.w  d0,0xA15100         /* set FM - allow SH2 access to FB */
+        bset    #7,0xA15100         /* set FM - allow SH2 access to FB */
 
-        move.w  #0,0xA15120         /* done */
+        bra     req_done
 
-        bra     main_loop
 
 read_cd_directory:
-        move.w  0xA15100,d0
-        eor.w   #0x8000,d0
-        move.w  d0,0xA15100         /* unset FM - disallow SH2 access to FB */
+        bclr    #7,0xA15100         /* unset FM - disallow SH2 access to FB */
 
         move.l  MARS_UNUSED_LNTBL,d0/* data offset in framebuffer */
         lea     MARS_FRAMEBUFFER,a1
@@ -2418,26 +2233,21 @@ read_cd_directory:
         move.l  d0,0xA15128         /* length => COMM8 */
         move.l  d1,0xA1512C         /* num entries(result) => COMM12 */
 
-        move.w  0xA15100,d0
-        or.w    #0x8000,d0
-        move.w  d0,0xA15100         /* set FM - allow SH2 access to FB */
+        bset    #7,0xA15100         /* set FM - allow SH2 access to FB */
 
-        move.w  #0,0xA15120         /* done */
-        bra     main_loop
+        bra     req_done
 
 resume_spcm_track:
         move.w  #0x2700,sr          /* disable ints */
         jsr     scd_resume_spcm_track
         move.w  #0x2000,sr          /* enable ints */
-        move.w  #0,0xA15120         /* done */
-        bra     main_loop
+        bra     req_done
 
 open_cd_tray:
         move.w  #0x2700,sr          /* disable ints */
         jsr     scd_open_tray
         move.w  #0x2000,sr          /* enable ints */
-        move.w  #0,0xA15120         /* done */
-        bra     main_loop
+        bra     req_done
 
 play_cd_roq_file:
         jsr     scd_gfile_length
@@ -2450,8 +2260,7 @@ play_cd_roq_file:
         jsr     scd_play_roq
         lea     12(sp),sp           /* clear the stack */
 
-        move.w  #0,0xA15120         /* done */
-        bra     main_loop
+        bra     req_done
 
 | set standard mapper registers to default mapping
 
