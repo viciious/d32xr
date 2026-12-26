@@ -520,6 +520,12 @@ static void R_Subsector(rbspWork_t *rbsp, int num)
 // player's point of view, and render subsectors in view.
 //
 
+#ifdef MARS
+#define R_IsSubsector(n) ((int16_t)(n) < 0)
+#else
+#define R_IsSubsector(n) ((n) & NF_SUBSECTOR)
+#endif
+
 static void R_DecodeBBox(int16_t *bbox, const int16_t *outerbbox, uint16_t encbbox)
 {
    uint16_t l;
@@ -539,14 +545,12 @@ static void R_DecodeBBox(int16_t *bbox, const int16_t *outerbbox, uint16_t encbb
 static void R_RenderBSPNode(rbspWork_t *rbsp, int bspnum, int16_t *outerbbox)
 {
    node_t *bsp;
-   int     i, side;
-   int16_t bbox[2][4];
+   int     side;
+   int16_t bbox[4], frontbbox[4];
 
-#ifdef MARS
-   if((int16_t)bspnum < 0) // reached a subsector leaf?
-#else
-   if(bspnum & NF_SUBSECTOR) // reached a subsector leaf?
-#endif
+   // recurse into front space, jump back for back space
+bsp0:
+   if (R_IsSubsector(bspnum)) // reached a subsector leaf?
    {
       R_Subsector(rbsp, bspnum == -1 ? 0 : bspnum & ~NF_SUBSECTOR);
       return;
@@ -556,16 +560,22 @@ static void R_RenderBSPNode(rbspWork_t *rbsp, int bspnum, int16_t *outerbbox)
 
    // decide which side the view point is on
    side = R_PointOnSide(vd->viewx, vd->viewy, bsp);
-   for (i = 0; i < 2; i++)
-      R_DecodeBBox(bbox[i], outerbbox, bsp->encbbox[i]);
 
    // recursively render front space
-   R_RenderBSPNode(rbsp, bsp->children[side], bbox[side]);
+   R_DecodeBBox(frontbbox, outerbbox, bsp->encbbox[side]);
+   R_RenderBSPNode(rbsp, bsp->children[side], frontbbox);
 
    // possibly divide back space
    side ^= 1;
-   if(R_CheckBBox(rbsp, bbox[side])) {
-      R_RenderBSPNode(rbsp, bsp->children[side], bbox[side]);
+
+   // outerbbox is bbox itself after the first pass: R_DecodeBBox
+   // reads each edge before overwriting it, so this is safe
+   R_DecodeBBox(bbox, outerbbox, bsp->encbbox[side]);
+   if (R_CheckBBox(rbsp, bbox))
+   {
+      bspnum = bsp->children[side];
+      outerbbox = bbox;
+      goto bsp0;
    }
 }
 
