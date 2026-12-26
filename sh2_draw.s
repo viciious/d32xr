@@ -305,6 +305,7 @@ _I_DrawSpanA:
 
         sts     macl,r10
         add     r10,r2          /* xfrac += xstep * count */
+        sub     r3,r2           /* xfrac -= xstep */
 
         dmuls.l r5,r6
 
@@ -313,6 +314,7 @@ _I_DrawSpanA:
 
         sts     macl,r10
         add     r10,r8          /* yfrac += ystep * count */
+        sub     r5,r8           /* yfrac -= ystep */
 
         swap.w  r8,r1           /* (yfrac >> 16) */
         and     r11,r1          /* (yfrac >> 16) & 63*64 */

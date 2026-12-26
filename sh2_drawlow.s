@@ -320,6 +320,7 @@ _I_DrawSpanLowA:
 
         sts     macl,r10
         add     r10,r2          /* xfrac += xstep * count */
+        sub     r3,r2           /* xfrac -= xstep */
 
         dmuls.l r5,r6
 
@@ -328,6 +329,7 @@ _I_DrawSpanLowA:
 
         sts     macl,r10
         add     r10,r4          /* yfrac += ystep * count */
+        sub     r5,r4           /* yfrac -= ystep */
 
         swap.w  r4,r1           /* (yfrac >> 16) */
         and     r11,r1          /* (yfrac >> 16) & 63*64 */
@@ -435,6 +437,7 @@ _I_DrawSpanLowSwapA:
 
         sts     macl,r10
         add     r10,r2          /* xfrac += xstep * count */
+        sub     r3,r2           /* xfrac -= xstep */
 
         dmuls.l r5,r6
 
@@ -443,6 +446,7 @@ _I_DrawSpanLowSwapA:
 
         sts     macl,r10
         add     r10,r8          /* yfrac += ystep * count */
+        sub     r5,r8           /* yfrac -= ystep */
 
         swap.w  r8,r1           /* (yfrac >> 16) */
         and     r11,r1          /* (yfrac >> 16) & 63*64 */
