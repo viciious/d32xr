@@ -222,8 +222,6 @@ void S_SPCM_UpdateTrack(s_spcm_t *spcm)
         break;
 
     case SPCM_STATE_START:
-        spcm->playing = 1;
-
         for (i = 0; i < spcm->num_channels; i++) {
             S_SPCM_UpdateChannel(spcm, i);
         }
@@ -557,14 +555,13 @@ int S_SCM_PlayTrack(const char *name, int repeat)
 
     *(volatile uint8_t *)0xFF802E = 0;
 
+    spcm->playing = 1;
+
     pcm_start_timer((void (*)(void *))S_SPCM_Update, spcm);
 
-    while (spcm->state != SPCM_STATE_PLAYING) {
-        if (spcm->state == SPCM_STATE_STOPPED) {
-            break;
-        }
-        S_SPCM_UpdateTrack(spcm);
-    }
+    // only the timer interrupt advances the state machine
+    while (spcm->state < SPCM_STATE_PAINT)
+        ;
 
     return spcm->num_channels;
 }
