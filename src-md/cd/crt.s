@@ -30,8 +30,8 @@ SPInit:
 
 SPMain:
         move.w  #0x0081,d0              /* CDBSTAT */
-        jsr     0x5F22.w                /* call CDBIOS function */
-        move.w  0(a0),d0                /* BIOS status word */
+        jsr     0x5F22.w
+        move.w  (a0),d0                 /* BIOS status word */
         bmi.b   1f                      /* not ready */
         lsr.w   #8,d0
         cmpi.b  #0x40,d0
@@ -39,28 +39,19 @@ SPMain:
         cmpi.b  #0x10,d0
         beq.b   9f                      /* no disc */
 1:
-| Initialize Drive
-        lea     drive_init_parms(pc),a0
-        move.w  #0x0010,d0              /* DRVINIT */
-        jsr     0x5F22.w                /* call CDBIOS function */
-
+        bsr     CheckDisc               /* DRVINIT + CDCSTOP */
         move.w  #0x0085,d0              /* BIOS_FDRSET - set audio volume */
-        move.w  #0x8400.w,d1            /* master volume (0 to 1024) */
-        jsr     0x5F22.w                /* call CDBIOS function */
-
-        move.w  #0x0089,d0              /* CDCSTOP - stop reading data */
-        jsr     0x5F22.w                /* call CDBIOS function */
+        move.w  #0x8400,d1              /* master volume (0 to 1024) */
+        jsr     0x5F22.w
 9:
-        move.b  #0,0x800F.w             /* sub comm port = READY */
+        clr.b   0x800F.w                /* sub comm port = READY */
 
 | wait for command in main comm port
 WaitCmd:
         tst.b   updates_suspend
-        bne     WaitCmdPostUpdate
-
+        bne.b   1f
         jsr     S_Update
-        
-WaitCmdPostUpdate:
+1:
         tst.b   0x800E.w
         beq.b   WaitCmd
 
@@ -69,7 +60,25 @@ WaitCmdPostUpdate:
         sub.b   #'A,d0
         add.w   d0,d0
         move.w  RequestTable(pc,d0.w),d0
-        jmp     RequestTable(pc,d0.w)
+        jsr     RequestTable(pc,d0.w)   /* handlers return with rts */
+        bsr.b   SendDone
+        bra.b   WaitCmd
+
+| reply DONE, wait for acknowledge, then READY (preserves all registers)
+SendDone:
+        move.b  #'D,0x800F.w
+WaitAck:
+        tst.b   0x800E.w
+        bne.b   WaitAck
+        clr.b   0x800F.w
+        rts
+
+BadState:
+        addq.l  #4,sp                   /* drop dispatcher return address */
+UknownCmd:
+        move.b  #'E,0x800F.w            /* sub comm port = ERROR */
+        bsr.b   WaitAck
+        bra.b   WaitCmd
 
         | from 'A' to '['
 RequestTable:
@@ -101,432 +110,255 @@ RequestTable:
         dc.w    PauseResume - RequestTable
         dc.w    StreamCD - RequestTable
 
-UknownCmd:
-        move.b  #'E,0x800F.w            /* sub comm port = ERROR */
-WaitAck:
-        tst.b   0x800E.w
-        bne.b   WaitAck                 /* wait for result acknowledged */
-        move.b  #0,0x800F.w             /* sub comm port = READY */
-        bra.w   WaitCmd
-
 GetDiscInfo:
         move.w  #0x0081,d0              /* CDBSTAT */
-        jsr     0x5F22.w                /* call CDBIOS function */
-        move.w  0(a0),0x8020.w          /* BIOS status word */
-        move.w  16(a0),0x8022.w         /* First song number, Last song number */
-        move.w  18(a0),0x8024.w         /* Drive version, Flag */
-
-        move.b  #'D,0x800F.w            /* sub comm port = DONE */
-        bra     WaitAck
+        jsr     0x5F22.w
+        move.w  (a0),0x8020.w           /* BIOS status word */
+        move.l  16(a0),0x8022.w         /* first/last song, drive version, flag */
+        rts
 
 GetTrackInfo:
         move.w  0x8010.w,d1             /* track number */
         move.w  #0x0083,d0              /* CDBTOCREAD */
-        jsr     0x5F22.w                /* call CDBIOS function */
+        jsr     0x5F22.w
         move.l  d0,0x8020.w             /* MMSSFFTN */
         move.b  d1,0x8024.w             /* track type */
-
-        move.b  #'D,0x800F.w            /* sub comm port = DONE */
-        bra     WaitAck
+        rts
 
 PlayTrack:
-        move.w  #0x0002,d0              /* MSCSTOP - stop playing */
-        jsr     0x5F22.w                /* call CDBIOS function */
-
+        moveq   #0x02,d0                /* MSCSTOP */
+        jsr     0x5F22.w
         move.w  0x8010.w,d1             /* track number */
-        move.w  #0x0011,d0              /* MSCPLAY - play from track on */
+        moveq   #0x11,d0                /* MSCPLAY */
         move.b  0x8012.w,d2             /* flag */
         bmi.b   2f
         beq.b   1f
-        move.w  #0x0013,d0              /* MSCPLAYR - play with repeat */
+        moveq   #0x13,d0                /* MSCPLAYR */
         bra.b   2f
 1:
-        move.w  #0x0012,d0              /* MSCPLAY1 - play once */
+        moveq   #0x12,d0                /* MSCPLAY1 */
 2:
         lea     track_number(pc),a0
         move.w  d1,(a0)
-        jsr     0x5F22.w                /* call CDBIOS function */
-
-        move.b  #'D,0x800F.w            /* sub comm port = DONE */
-        bra     WaitAck
+        jmp     0x5F22.w
 
 StopPlayback:
-        move.w  #0x0002,d0              /* MSCSTOP - stop playing */
-        jsr     0x5F22.w                /* call CDBIOS function */
-
-        move.b  #'D,0x800F.w            /* sub comm port = DONE */
-        bra     WaitAck
+        moveq   #0x02,d0                /* MSCSTOP */
+        jmp     0x5F22.w
 
 SetVolume:
-        move.w  #0x0085,d0              /* BIOS_FDRSET - set audio volume */
+        move.w  #0x0085,d0              /* BIOS_FDRSET */
         move.w  0x8010.w,d1             /* cd volume (0 to 1024) */
         move.w  d1,CDA_VOLUME
-        jsr     0x5F22.w                /* call CDBIOS function */
-
-        move.b  #'D,0x800F.w            /* sub comm port = DONE */
-        bra     WaitAck
+        jmp     0x5F22.w
 
 PauseResume:
         move.w  #0x0081,d0              /* CDBSTAT */
-        jsr     0x5F22.w                /* call CDBIOS function */
-        move.b  (a0),d0
-        cmpi.b  #1,d0
-        beq.b   1f                      /* playing - pause playback */
-        cmpi.b  #5,d0
-        beq.b   2f                      /* paused - resume playback */
-
-        move.b  #'E,0x800F.w            /* sub comm port = ERROR */
-        bra     WaitAck
+        jsr     0x5F22.w
+        move.b  (a0),d1
+        moveq   #0x03,d0                /* MSCPAUSEON */
+        subq.b  #1,d1
+        beq.b   1f                      /* status 1: playing */
+        moveq   #0x04,d0                /* MSCPAUSEOFF */
+        subq.b  #4,d1
+        bne     BadState                /* status not 5: paused */
 1:
-        move.w  #0x0003,d0              /* MSCPAUSEON - pause playback */
-        jsr     0x5F22.w                /* call CDBIOS function */
-
-        move.b  #'D,0x800F.w            /* sub comm port = DONE */
-        bra     WaitAck
-2:
-        move.w  #0x0004,d0              /* MSCPAUSEOFF - resume playback */
-        jsr     0x5F22.w                /* call CDBIOS function */
-
-        move.b  #'D,0x800F.w            /* sub comm port = DONE */
-        bra     WaitAck
+        jmp     0x5F22.w
 
 CheckDisc:
         lea     drive_init_parms(pc),a0
-        move.w  #0x0010,d0              /* DRVINIT */
-        jsr     0x5F22.w                /* call CDBIOS function */
-
-        move.w  #0x0089,d0              /* CDCSTOP - stop reading data */
-        jsr     0x5F22.w                /* call CDBIOS function */
-
-        move.b  #'D,0x800F.w            /* sub comm port = DONE */
-        bra     WaitAck
+        moveq   #0x10,d0                /* DRVINIT */
+        jsr     0x5F22.w
+        move.w  #0x0089,d0              /* CDCSTOP */
+        jmp     0x5F22.w
 
 SfxInit:
-        jsr     S_Init
-        move.b  #'D,0x800F.w            /* sub comm port = DONE */
-        bra     WaitAck
+        jmp     S_Init
 
 SfxClear:
-        jsr     S_Clear
-        move.b  #'D,0x800F.w            /* sub comm port = DONE */
-        bra     WaitAck
+        jmp     S_Clear
 
 SfxCopyBuffer:
+        addq.l  #4,sp                   /* replies early, so no dispatcher return */
+        move.l  0x8018.w,-(sp)          /* length */
+        move.l  0x8014.w,-(sp)          /* address in RAM */
+        move.w  0x8010.w,-(sp)
+        clr.w   -(sp)                   /* buffer id */
         move.b  0x8013.w,d1             /* flags */
-        move.l  0x8018.w,d0             /* length */
-        move.l  d0,-(sp)
-        move.l  0x8014.w,d0             /* address in RAM */
-        move.l  d0,-(sp)
-        moveq   #0,d0
-        move.w  0x8010.w,d0             /* buffer id */
-        move.l  d0,-(sp)
-        move.b  #'D,0x800F.w            /* sub comm port = DONE */
-SfxCopyBufferWaitAck:
-        tst.b   0x800E.w
-        bne.b   SfxCopyBufferWaitAck    /* wait for result acknowledged */
-        move.b  #0,0x800F.w             /* sub comm port = READY */
-
-        btst.b  #0,d1
-        bne.b   SfxSetBufferPtr
-
-        jsr     switch_banks
-        jsr     S_CopyBufferData        /* copy the buffer data in the background */
-        lea     12(sp),sp               /* clear the stack */
-        bra.w   WaitCmd
-SfxSetBufferPtr:
-        jsr     S_SetBufferData         /* update the buffer data pointer in the background */
-        lea     12(sp),sp               /* clear the stack */
-        bra.w   WaitCmd
+        bsr     SendDone
+        btst    #0,d1
+        bne.b   1f
+        bsr     switch_banks
+        jsr     S_CopyBufferData
+        bra.b   CleanStack
+1:
+        jsr     S_SetBufferData
+        bra.b   CleanStack
 
 SfxCopyBuffersFromCDFile:
+        addq.l  #4,sp                   /* replies early, so no dispatcher return */
         jsr     S_PauseSPCMTrack
-
-        jsr     switch_banks
-
-        move.l  #0x0C0000,d0            /* file name + offsets */
-        move.l  d0,-(sp)
-        moveq   #0,d0
-        move.w  0x8012.w,d0             /* num sfx */
-        move.l  d0,-(sp)
-        move.w  0x8010.w,d0             /* start buffer id */
-        move.l  d0,-(sp)
-        move.b  #'D,0x800F.w            /* sub comm port = DONE */
-SfxCopyBuffersFromCDFileWaitAck:
-        tst.b   0x800E.w
-        bne.b   SfxCopyBuffersFromCDFileWaitAck  /* wait for result acknowledged */
-        move.b  #0,0x800F.w             /* sub comm port = READY */
-        jsr     S_LoadCDBuffers         /* copy the buffer data in the background */
-        lea     12(sp),sp               /* clear the stack */
-
-        |jsr     S_SPCM_Unsuspend
-
-        bra.w   WaitCmd
+        bsr     switch_banks
+        pea     0x0C0000                /* file name + offsets */
+        move.w  0x8012.w,-(sp)
+        clr.w   -(sp)                   /* num sfx */
+        move.w  0x8010.w,-(sp)
+        clr.w   -(sp)                   /* start buffer id */
+        bsr     SendDone
+        jsr     S_LoadCDBuffers
+CleanStack:
+        lea     12(sp),sp
+        bra     WaitCmd
 
 PlaySPCMTrack:
-        jsr     switch_banks
-
-        moveq   #0,d0
-
-        move.l  0x8014.w,d0             /* repeat/autoloop flag */
-        move.l  d0,-(sp)
-        move.l  0x8010.w,d0             /* file name */
-        move.l  d0,-(sp)
-
+        bsr     switch_banks
+        move.l  0x8014.w,-(sp)          /* repeat/autoloop flag */
+        move.l  0x8010.w,-(sp)          /* file name */
         jsr     S_PlaySPCMTrack
-        lea     8(sp),sp                /* clear the stack */
-
+        addq.l  #8,sp
         move.w  d0,0x8020.w             /* 0 if the playback failed */
-
-        move.b  #'D,0x800F.w            /* sub comm port = DONE */
-        bra     WaitAck
+        rts
 
 StopSPCMTrack:
-        jsr     S_StopSPCMTrack
-
-        move.b  #'D,0x800F.w            /* sub comm port = DONE */
-        bra     WaitAck
+        jmp     S_StopSPCMTrack
 
 ResumeSPCMTrack:
-        jsr     S_UnpauseSPCMTrack
-
-        move.b  #'D,0x800F.w            /* sub comm port = DONE */
-        bra     WaitAck
+        jmp     S_UnpauseSPCMTrack
 
 OpenTray:
-        lea     0x18A,a0                /* ROM version */
-        move.b  (a0),d0                 /* refer to MEGA CD TECHNICAL BULLETIN #8 */
-        cmpi.b  #'1, d0                 /* '1' for Model 1 */
+        cmpi.b  #'1,0x18A.w             /* ROM version: '1' for Model 1 */
         bne.b   1f
-
-        move.w  #0x000A,d0              /* DRVOPEN */
-        jsr     0x5F22.w                /* call CDBIOS function */
+        moveq   #0x0A,d0                /* DRVOPEN */
+        jmp     0x5F22.w
 1:
-        move.b  #'D,0x800F.w            /* sub comm port = DONE */
-        bra     WaitAck
+        rts
 
 StreamCD:
         jsr     S_GetMemBankPtr
-
         move.l  d0,-(sp)                /* re-use the main sound buffer */
-        move.l  0x8014.w,d0
-        move.l  d0,-(sp)                /* length */
-        move.l  0x8010.w,d0
-        move.l  d0,-(sp)                /* start sector */
-
+        move.l  0x8014.w,-(sp)          /* length */
+        move.l  0x8010.w,-(sp)          /* start sector */
         jsr     stream_cd
-        lea     12(sp),sp                /* clear the stack */
-
-        |jsr     S_ClearBuffersMem
-
-        move.l  #-1,CURR_OFFSET
-
-        move.b  #'D,0x800F.w            /* sub comm port = DONE */
-        bra     WaitAck
+        lea     12(sp),sp
+        moveq   #-1,d0
+        move.l  d0,CURR_OFFSET
+        rts
 
 SfxPlaySource:
-| uint8_t S_PlaySource(uint8_t src_id, uint16_t buf_id, uint16_t freq, uint8_t pan, uint8_t vol, uint8_t autoloop);
-        moveq   #0,d0
-
-        move.b  0x801b.w,d0
-        move.l  d0,-(sp)                /* autoloop */
-        move.b  0x8019.w,d0
-        move.l  d0,-(sp)                /* vol */
-
-        move.b  0x8017.w,d0
-        move.l  d0,-(sp)                /* pan */
-        move.w  0x8014.w,d0
-        move.l  d0,-(sp)                /* freq */
-
-        move.w  0x8012.w,d0
-        move.l  d0,-(sp)                /* buf_id */
-        move.w  0x8010.w,d0
-        move.l  d0,-(sp)                /* src_id */
-
+        bsr.b   PushSoundParams
+        move.w  0x8012.w,-(sp)
+        clr.w   -(sp)                   /* buf_id */
+        move.w  0x8010.w,-(sp)
+        clr.w   -(sp)                   /* src_id */
         jsr     S_PlaySource
-        lea     24(sp),sp               /* clear the stack */
-
+        lea     24(sp),sp
         move.b  d0,0x8020.w             /* src_id */
-
-        move.b  #'D,0x800F.w            /* sub comm port = DONE */
-        bra     WaitAck
-
-SfxPUnPSource:
-| void S_PUnPSource(uint8_t src_id, uint8_t pause);
-        moveq   #0,d0
-
-        move.b  0x8013.w,d0
-        move.l  d0,-(sp)                /* paused */
-        move.w  0x8010.w,d0
-        move.l  d0,-(sp)                /* src_id */
-
-        jsr     S_PUnPSource
-        lea     8(sp),sp                /* clear the stack */
-
-        move.b  #'D,0x800F.w            /* sub comm port = DONE */
-        bra     WaitAck
-
-SfxRewindSource:
-| void S_RewindSource(uint8_t src_id);
-        moveq   #0,d0
-
-        move.w  0x8010.w,d0
-        move.l  d0,-(sp)                /* src_id */
-
-        jsr     S_RewindSource
-        lea     4(sp),sp                /* clear the stack */
-
-        move.b  #'D,0x800F.w            /* sub comm port = DONE */
-        bra     WaitAck
-
-SfxStopSource:
-| void S_StopSource(uint8_t src_id);
-        moveq   #0,d0
-
-        move.w  0x8010.w,d0
-        move.l  d0,-(sp)                /* src_id */
-
-        jsr     S_StopSource
-        lea     4(sp),sp                /* clear the stack */
-
-        move.b  #'D,0x800F.w            /* sub comm port = DONE */
-        bra     WaitAck
+        rts
 
 SfxUpdateSource:
-| void S_UpdateSource(uint8_t src_id, uint16_t freq, uint8_t pan, uint8_t vol, uint8_t autoloop);
-        moveq   #0,d0
+        bsr.b   PushSoundParams
+        move.w  0x8010.w,-(sp)
+        clr.w   -(sp)                   /* src_id */
+        jsr     S_UpdateSource
+        lea     20(sp),sp
+        rts
 
+| pushes autoloop, vol, pan, freq
+PushSoundParams:
+        movea.l (sp)+,a0                /* return address */
+        moveq   #0,d0
         move.b  0x801b.w,d0
         move.l  d0,-(sp)                /* autoloop */
         move.b  0x8019.w,d0
         move.l  d0,-(sp)                /* vol */
-
         move.b  0x8017.w,d0
         move.l  d0,-(sp)                /* pan */
         move.w  0x8014.w,d0
         move.l  d0,-(sp)                /* freq */
+        jmp     (a0)
 
-        move.w  0x8010.w,d0
-        move.l  d0,-(sp)                /* src_id */
+SfxPUnPSource:
+        moveq   #0,d0
+        move.b  0x8013.w,d0
+        move.l  d0,-(sp)                /* paused */
+        move.w  0x8010.w,-(sp)
+        clr.w   -(sp)                   /* src_id */
+        jsr     S_PUnPSource
+        addq.l  #8,sp
+        rts
 
-        jsr     S_UpdateSource
-        lea     20(sp),sp               /* clear the stack */
+SfxRewindSource:
+        move.w  0x8010.w,-(sp)
+        clr.w   -(sp)
+        jsr     S_RewindSource
+        addq.l  #4,sp
+        rts
 
-        move.b  #'D,0x800F.w            /* sub comm port = DONE */
-        bra     WaitAck
+SfxStopSource:
+        move.w  0x8010.w,-(sp)
+        clr.w   -(sp)
+        jsr     S_StopSource
+        addq.l  #4,sp
+        rts
 
 SfxGetSourcePosition:
-| void S_GetSourcePosition(uint8_t src_id);
-        moveq   #0,d0
-        move.w  0x8010.w,d0
-        move.l  d0,-(sp)                /* src_id */
-
+        move.w  0x8010.w,-(sp)
+        clr.w   -(sp)
         jsr     S_GetSourcePosition
-        lea     4(sp),sp                /* clear the stack */
-
+        addq.l  #4,sp
         move.w  d0,0x8020.w             /* position */
-
-        move.b  #'D,0x800F.w            /* sub comm port = DONE */
-        bra     WaitAck
+        rts
 
 SfxSuspendUpdates:
         move.b  0x8010.w,updates_suspend
-
-        move.b  #'D,0x800F.w            /* sub comm port = DONE */
-        bra     WaitAck
+        rts
 
 OpenFile:
-        jsr     S_PauseSPCMTrack
-
-        jsr     switch_banks
-
-        move.l  0x8010.w,d0             /* name */
-        move.l  d0,-(sp)
-        jsr     open_file
-        lea     4(sp),sp                /* clear the stack */
-        move.l  d0,0x8020.w             /* length */
-        move.l  d1,0x8024.w             /* offset */
-        jsr     switch_banks
-
-        |jsr     S_SPCM_Unsuspend
-
-        move.b  #'D,0x800F.w            /* sub comm port = DONE */
-        bra     WaitAck
-
+        lea     open_file,a2            /* a2 survives C calls */
+        bra.b   FileCommand
 ReadDir:
+        lea     read_directory,a2
+FileCommand:
         jsr     S_PauseSPCMTrack
-
-        jsr     switch_banks
-
-        move.l  0x8010.w,d0             /* path */
-        move.l  d0,-(sp)
-        jsr     read_directory
-        lea     4(sp),sp                /* clear the stack */
-        move.l  d0,0x8020.w             /* buffer length */
-        move.l  d1,0x8024.w             /* num entries */
-        jsr     switch_banks
-
-        |jsr     S_SPCM_Unsuspend
-
-        move.b  #'D,0x800F.w            /* sub comm port = DONE */
-        bra     WaitAck
+        bsr     switch_banks
+        move.l  0x8010.w,-(sp)          /* name / path */
+        jsr     (a2)
+        addq.l  #4,sp
+        movem.l d0-d1,0x8020.w          /* length, offset / num entries */
+        bra     switch_banks
 
 ReadSectors:
         jsr     S_PauseSPCMTrack
-
-        move.l  0x8018.w,d0             /* length */
-        move.l  d0,-(sp)
-        move.l  0x8014.w,d0             /* lba */
-        move.l  d0,-(sp)
-        move.l  0x8010.w,d0             /* address in RAM */
-        move.l  d0,-(sp)
+        move.l  0x8018.w,-(sp)          /* length */
+        move.l  0x8014.w,-(sp)          /* lba */
+        move.l  0x8010.w,-(sp)          /* address in RAM */
         jsr     read_sectors
-        lea     12(sp),sp               /* clear the stack */
-        jsr     switch_banks
-
-        |jsr     S_SPCM_Unsuspend
-
-        move.b  #'D,0x800F.w            /* sub comm port = DONE */
-        bra     WaitAck
+        lea     12(sp),sp
+        bra     switch_banks
 
 SwitchToBank:
         btst    #0,0x8010.w
         bne.b   1f
-
-        bclr    #0,0x8003.w             /* switch banks */
-0:
-        btst    #1,0x8003.w
-        bne.b   0b                      /* bank switch not finished */
-        move.b  #'D,0x800F.w            /* sub comm port = DONE */
-        bra     WaitAck
-
+        bclr    #0,0x8003.w
+        bra.b   WaitBank
 1:
-        bset    #0,0x8003.w             /* switch banks */
-11:
-        btst    #1,0x8003.w
-        bne.b   11b                     /* bank switch not finished */
-        move.b  #'D,0x800F.w            /* sub comm port = DONE */
-        bra     WaitAck
+        bset    #0,0x8003.w
+        bra.b   WaitBank
 
 | void switch_banks(void);
-| Switch 1M Banks
         .global switch_banks
 switch_banks:
-        bchg    #0,0x8003.w             /* switch banks */
-0:
+        bchg    #0,0x8003.w
+WaitBank:
         btst    #1,0x8003.w
-        bne.b   0b                      /* bank switch not finished */
+        bne.b   WaitBank
         rts
 
-| Sub-CPU Program VBlank (INT02) Service Handler
+| Sub-CPU VBlank (INT02) handler and reserved function
 
 SPInt2:
-        rts
-
-| Sub-CPU program Reserved Function
-
 SPNull:
         rts
-
 
 |-----------------------------------------------------------------------|
 |                            Sub-CPU code                               |
@@ -561,113 +393,75 @@ SPNull:
 | Global functions
 |-----------------------------------------------------------------------
 
-| int init_cd(void);
         .global init_cd
 init_cd:
-        movem.l d2-d7/a2-a6,-(sp)
-        lea     iso_pvd_magic,a5
-        jsr     InitCD
-        movem.l (sp)+,d2-d7/a2-a6
-        rts
+        lea     InitCD(pc),a1
+        bra.b   CallSaved
 
-| int seek_cd(int lba);
         .global seek_cd
 seek_cd:
-        move.l  4(sp),d0                /* lba */
-        movem.l d2-d7/a2-a6,-(sp)
-        jsr     SeekCD
-        movem.l (sp)+,d2-d7/a2-a6
-        rts
+        move.l  4(sp),d0
+        lea     SeekCD(pc),a1
+        bra.b   CallSaved
 
-| int begin_read_cd(int lba, int len);
         .global begin_read_cd
 begin_read_cd:
-        move.l  4(sp),d0                /* lba */
-        move.l  8(sp),d1                /* length */
-        movem.l d2-d7/a2-a6,-(sp)
-        jsr     BeginReadCD
-        movem.l (sp)+,d2-d7/a2-a6
-        rts
+        movem.l 4(sp),d0-d1
+        lea     BeginReadCD(pc),a1
+        bra.b   CallSaved
 
-| int dma_cd_sector_pcm(void *buffer);
-        .global dma_cd_sector_pcm
-dma_cd_sector_pcm:
-        move.w  #0x4,d0                 /* set CDC Mode destination device to PCM DMA */
-        movea.l 4(sp),a0                /* buffer */
-        movem.l d2-d7/a2-a6,-(sp)
-        jsr     ReadSectorDMA
-        movem.l (sp)+,d2-d7/a2-a6
-        rts
-
-| int dma_cd_sector_prg(void *buffer);
-        .global dma_cd_sector_prg
-dma_cd_sector_prg:
-        move.w  #0x5,d0                 /* set CDC Mode destination device to PRG RAM DMA */
-        movea.l 4(sp),a0                /* buffer */
-        movem.l d2-d7/a2-a6,-(sp)
-        jsr     ReadSectorDMA
-        movem.l (sp)+,d2-d7/a2-a6
-        rts
-
-| int dma_cd_sector_wram(void *buffer);
-        .global dma_cd_sector_wram
-dma_cd_sector_wram:
-        move.w  #0x7,d0                 /* set CDC Mode destination device to PRG RAM DMA */
-        movea.l 4(sp),a0                /* buffer */
-        movem.l d2-d7/a2-a6,-(sp)
-        jsr     ReadSectorDMA
-        movem.l (sp)+,d2-d7/a2-a6
-        rts
-
-| int stop_read_cd();
         .global stop_read_cd
 stop_read_cd:
-        move.l  4(sp),d0                /* lba */
-        move.l  8(sp),d1                /* length */
-        movem.l d2-d7/a2-a6,-(sp)
-        jsr     StopReadCD
-        movem.l (sp)+,d2-d7/a2-a6
-        rts
+        lea     StopReadCD(pc),a1
+        bra.b   CallSaved
 
-| int set_cwd(char *path);
         .global set_cwd
 set_cwd:
-        movea.l 4(sp),a0                /* path */
-        movem.l d2-d7/a2-a6,-(sp)
-        jsr     SetCWD
-        movem.l (sp)+,d2-d7/a2-a6
-        rts
+        movea.l 4(sp),a0
+        lea     SetCWD(pc),a1
+        bra.b   CallSaved
 
-| int first_dir_sec(void);
         .global first_dir_sec
 first_dir_sec:
-        movem.l d2-d7/a2-a6,-(sp)
-        jsr     FirstDirSector
-        movem.l (sp)+,d2-d7/a2-a6
-        rts
+        lea     FirstDirSector(pc),a1
+        bra.b   CallSaved
 
-| int next_dir_sec(void);
         .global next_dir_sec
 next_dir_sec:
-        movem.l d2-d7/a2-a6,-(sp)
-        jsr     NextDirSector
-        movem.l (sp)+,d2-d7/a2-a6
-        rts
+        lea     NextDirSector(pc),a1
+        bra.b   CallSaved
 
-| int find_dir_entry(char *name);
         .global find_dir_entry
 find_dir_entry:
         movea.l 4(sp),a0
-        movem.l d2-d7/a2-a6,-(sp)
-        jsr     FindDirEntry
-        movem.l (sp)+,d2-d7/a2-a6
-        rts
+        lea     FindDirEntry(pc),a1
+        bra.b   CallSaved
 
-| int next_dir_entry(void)
         .global next_dir_entry
 next_dir_entry:
+        lea     NextDirEntry(pc),a1
+        bra.b   CallSaved
+
+        .global dma_cd_sector_pcm
+dma_cd_sector_pcm:
+        moveq   #4,d0
+        bra.b   DmaCommon
+
+        .global dma_cd_sector_prg
+dma_cd_sector_prg:
+        moveq   #5,d0
+        bra.b   DmaCommon
+
+        .global dma_cd_sector_wram
+dma_cd_sector_wram:
+        moveq   #7,d0
+
+DmaCommon:
+        movea.l 4(sp),a0                /* buffer */
+        lea     ReadSectorDMA(pc),a1
+CallSaved:
         movem.l d2-d7/a2-a6,-(sp)
-        jsr     NextDirEntry
+        jsr     (a1)
         movem.l (sp)+,d2-d7/a2-a6
         rts
 
@@ -678,19 +472,19 @@ next_dir_entry:
 | Initialize CD - pass PVD Magic to look for in a5
 
 InitCD:
-        lea     drive_init_parms,a0
-        move.w  #0x0010,d0              /* DRVINIT */
-        jsr     0x5F22.w                /* call CDBIOS function */
-
-        move.w  #0,d1                   /* Mode 1 (CD-ROM with full error correction) */
+        lea     iso_pvd_magic(pc),a5
+        lea     drive_init_parms(pc),a0
+        moveq   #0x10,d0                /* DRVINIT */
+        jsr     0x5F22.w
+        moveq   #0,d1                   /* Mode 1 */
         move.w  #0x0096,d0              /* CDCSETMODE */
-        jsr     0x5F22.w                /* call CDBIOS function */
-
+        jsr     0x5F22.w
         moveq   #-1,d0
-        move.l  d0,ROOT_OFFSET
-        move.l  d0,ROOT_LENGTH
-        move.l  d0,CURR_OFFSET
-        move.l  d0,CURR_LENGTH
+        lea     CURR_OFFSET(pc),a0      /* CURR_* and ROOT_* are contiguous */
+        move.l  d0,(a0)+
+        move.l  d0,(a0)+
+        move.l  d0,(a0)+
+        move.l  d0,(a0)+
         move.w  d0,DISC_TYPE            /* no disc/not recognized */
 
 | find Primary Volume Descriptor
@@ -714,7 +508,7 @@ InitCD:
         /* found PVD */
         move.l  DISC_BUFFER+PVD_ROOT+EXTENT,ROOT_OFFSET
         move.l  DISC_BUFFER+PVD_ROOT+FILE_LENGTH,ROOT_LENGTH
-        move.w  #0,DISC_TYPE            /* found PVD */
+        clr.w   DISC_TYPE               /* found PVD */
         moveq   #0,d0
         rts
 1:
@@ -732,7 +526,7 @@ InitCD:
 
 NextDirEntry:
         lea     DISC_BUFFER,a0
-        move.w  DIR_ENTRY,d2
+        move.w  DIR_ENTRY(pc),d2
         cmpi.w  #2048,d2
         blo.b   1f
         moveq   #ERR_NO_MORE_ENTRIES,d0
@@ -754,23 +548,22 @@ NextDirEntry:
         moveq   #ERR_NO_MORE_ENTRIES,d0 /* entries should NEVER cross a sector boundary */
         rts
 3:
-        tst.b   FILE_NAME_LEN(a1)
+        move.b  FILE_NAME_LEN(a1),d0    /* upper bits of d0 already clear */
         bne.b   4f
         moveq   #ERR_BAD_ENTRY,d0
         rts
 4:
-        move.b  FILE_NAME_LEN(a1),d0
         subq.w  #1,d0
         lea     FILE_NAME(a1),a2
         lea     DENTRY_NAME,a3
 5:
         move.b  (a2)+,(a3)+
         dbeq    d0,5b
-        move.b  #0,(a3)                 /* make sure is null-terminated */
+        clr.b   (a3)                    /* make sure is null-terminated */
 
         lea     DENTRY_NAME,a2
         /* check for special case 0 */
-        cmpi.b  #0,(a2)
+        tst.b   (a2)
         bne.b   9f
         move.l  #0x2E000000,(a2)        /* "." */
         bra.b   10f
@@ -786,7 +579,7 @@ NextDirEntry:
         bne     10b
         bra.b   12f
 11:
-        move.b  #0,-(a2)                /* apply Rockridge correction to name */
+        clr.b   -(a2)                   /* apply Rockridge correction to name */
 12:
         move.l  EXTENT(a1),DENTRY_OFFSET
         move.l  FILE_LENGTH(a1),DENTRY_LENGTH
@@ -798,7 +591,7 @@ NextDirEntry:
 | Find entry in directory in the disc buffer using name in a0
 
 FindDirEntry:
-        move.w  DIR_ENTRY,d0
+        move.w  DIR_ENTRY(pc),d0
         cmpi.w  #2048,d0
         blo.b   1f
 0:
@@ -824,15 +617,15 @@ FindDirEntry:
 | Read first sector in CWD
 
 FirstDirSector:
-        move.l  CWD_OFFSET,d0
-        cmp.l   CURR_OFFSET,d0
+        move.l  CWD_OFFSET(pc),d0
+        cmp.l   CURR_OFFSET(pc),d0
         beq.b   0f                      /* already loaded, just reset length */
         moveq   #1,d1
         lea     DISC_BUFFER,a0          /* buffer */
         bsr     ReadSectorsSUB
         bmi.b   1f
         /* disc buffer holds first sector of dir */
-        move.l  CWD_OFFSET,CURR_OFFSET
+        move.l  CWD_OFFSET(pc),CURR_OFFSET
 0:
         clr.l   CURR_LENGTH
         clr.w   DIR_ENTRY
@@ -845,8 +638,8 @@ FirstDirSector:
 NextDirSector:
         addq.l  #1,CURR_OFFSET
         addi.l  #2048,CURR_LENGTH
-        move.l  CWD_LENGTH,d0
-        cmp.l   CURR_LENGTH,d0
+        move.l  CWD_LENGTH(pc),d0
+        cmp.l   CURR_LENGTH(pc),d0
         bhi.b   0f
         moveq   #ERR_NO_MORE_ENTRIES,d0
         rts
@@ -871,8 +664,8 @@ SetCWD:
         bne.b   0f                      /* relative to cwd */
         /* start at root dir */
         addq.l  #1,a0                   /* skip over "/" */
-        move.l  ROOT_OFFSET,CWD_OFFSET
-        move.l  ROOT_LENGTH,CWD_LENGTH
+        move.l  ROOT_OFFSET(pc),CWD_OFFSET
+        move.l  ROOT_LENGTH(pc),CWD_LENGTH
 0:
         move.l  a0,-(sp)
         bsr     FirstDirSector          /* disc buffer holds first sector of dir */
@@ -907,8 +700,8 @@ SetCWD:
         movea.l (sp)+,a0
         bmi.b   7f
         /* found this part of path */
-        move.l  DENTRY_OFFSET,CWD_OFFSET
-        move.l  DENTRY_LENGTH,CWD_LENGTH
+        move.l  DENTRY_OFFSET(pc),CWD_OFFSET
+        move.l  DENTRY_LENGTH(pc),CWD_LENGTH
         bra.b   0b                      /* read first sector of dir and check if done */
 7:
         /* not found, try next sector */
@@ -919,31 +712,31 @@ SetCWD:
         moveq   #ERR_NAME_NOT_FOUND,d0
         rts
 
-| Seek to the designated logical sector
+| Seek to the logical sector in d0
 
 SeekCD:
-        movem.l d0-d1/a0-a1,-(sp)
-0:
-        movea.l sp,a0                   /* ptr to 32 bit sector start */
-        move.w  #0x0018,d0              /* ROMSEEK */
-        jsr     0x5F22.w                /* call CDBIOS function */
-
-        lea     16(sp),sp               /* cleanup stack */
+        move.l  d0,-(sp)
+        movea.l sp,a0
+        moveq   #0x18,d0                /* ROMSEEK */
+        jsr     0x5F22.w
+        addq.l  #4,sp
         rts
+
+| Stop the CDC, then start reading; parameters (sector, count) are at 4(sp)
+
+StartRead:
+        move.w  #0x0089,d0              /* CDCSTOP */
+        jsr     0x5F22.w
+        lea     4(sp),a0
+        moveq   #0x20,d0                /* ROMREADN */
+        jmp     0x5F22.w
 
 | Begin reading d1 sectors starting at d0
 
 BeginReadCD:
-        movem.l d0-d1/a0-a1,-(sp)
-0:
-        move.w  #0x0089,d0              /* CDCSTOP */
-        jsr     0x5F22.w                /* call CDBIOS function */
-
-        movea.l sp,a0                   /* ptr to 32 bit sector start and 32 bit sector count */
-        move.w  #0x0020,d0              /* ROMREADN */
-        jsr     0x5F22.w                /* call CDBIOS function */
-
-        lea     16(sp),sp               /* cleanup stack */
+        movem.l d0-d1,-(sp)
+        bsr.b   StartRead
+        addq.l  #8,sp
         rts
 
 | Read d1 sectors starting at d0 into buffer in a0 (using Sub-CPU)
@@ -951,12 +744,7 @@ BeginReadCD:
 ReadSectorsSUB:
         movem.l d0-d1/a0-a1,-(sp)
 0:
-        move.w  #0x0089,d0              /* CDCSTOP */
-        jsr     0x5F22.w                /* call CDBIOS function */
-
-        movea.l sp,a0                   /* ptr to 32 bit sector start and 32 bit sector count */
-        move.w  #0x0020,d0              /* ROMREADN */
-        jsr     0x5F22.w                /* call CDBIOS function */
+        bsr.b   StartRead
 1:
         move.w  #0x008A,d0              /* CDCSTAT */
         jsr     0x5F22.w                /* call CDBIOS function */
@@ -990,41 +778,27 @@ ReadSectorsSUB:
 | Read 1 sector into buffer in a0 (using DMA mode specified pecified in d0)
 
 ReadSectorDMA:
-        movem.l d0-d1/a0-a1,-(sp)
-
         move.b  d0,0x8004.w
-        move.l  8(sp),d0
+        move.l  a0,d0
         lsr.l   #3,d0
         move.w  d0,0x800A.w             /* DMA destination address */
-
         move.w  #0x008B,d0              /* CDCREAD */
-        jsr     0x5F22.w                /* call CDBIOS function */
-        bcc.b   1f                      /* ready to xfer data */
-
-        lea     16(sp),sp               /* cleanup stack */
+        jsr     0x5F22.w
+        bcs.b   2f                      /* not ready */
+1:
+        btst    #7,0x8004.w             /* end of data transfer? */
+        beq.b   1b
+        move.w  #0x008D,d0              /* CDCACK */
+        jsr     0x5F22.w
+        moveq   #1,d0
+        rts
+2:
         moveq   #0,d0
         rts
 
-1:
-        /* check for EDT (end of data transfer) to be set */
-        btst    #0x7,0x8004.w
-        beq.s   1b
-
-        move.w  #0x008D,d0              /* CDCACK */
-        jsr     0x5F22.w                /* call CDBIOS function */
-
-        lea     16(sp),sp               /* cleanup stack */
-        moveq   #1,d0
-        rts
-
 StopReadCD:
-        movem.l d0-d1/a0-a1,-(sp)
-
         move.w  #0x0089,d0              /* CDCSTOP */
-        jsr     0x5F22.w                /* call CDBIOS function */
-
-        lea     16(sp),sp               /* cleanup stack */
-        rts
+        jmp     0x5F22.w
 
 | Sub-CPU variables
 
