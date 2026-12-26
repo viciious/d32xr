@@ -163,6 +163,7 @@ static boolean R_CheckBBox(rbspWork_t *rbsp, int16_t bspcoord_[4])
    cliprange_t *start;
 
    int sx1, sx2;
+   boolean inside1;
 
    fixed_t bspcoord[4];
 
@@ -209,10 +210,13 @@ static boolean R_CheckBBox(rbspWork_t *rbsp, int16_t bspcoord_[4])
       sx2 = viewportWidth;
    sx2 = sx2 - 1;
 
-   // the left corner's divide runs during the clip list scan
-   R_PointToColumnStart(rbsp, b1, tz1);
-   if (!R_InsideView(a1, b1, tz1) && (a1 > 0 || a2 < 0))
+   inside1 = R_InsideView(a1, b1, tz1);
+   if (!inside1 && (a1 > 0 || a2 < 0))
       return false;
+
+   // the left corner's divide runs during the clip list scan
+   if (inside1)
+      R_PointToColumnStart(rbsp, b1, tz1);
 
    // check clip list for an open space
    start = rbsp->solidsegs - 1;
@@ -220,7 +224,7 @@ static boolean R_CheckBBox(rbspWork_t *rbsp, int16_t bspcoord_[4])
       ++start;
    } while (start->last < sx2);
 
-   sx1 = R_InsideView(a1, b1, tz1) ? viewportWidth - R_PointToColumn(rbsp, b1, tz1) : 0;
+   sx1 = inside1 ? viewportWidth - R_PointToColumn(rbsp, b1, tz1) : 0;
    if (sx1 > sx2)
       return false;
 
