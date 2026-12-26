@@ -374,7 +374,7 @@ static void roq_init_video(roq_info *ri)
 
     for (i = 0; i < 2; i++)
     {
-        for (j = 0; j < 0x10000; j++)
+        for (j = 0; j < 0x10000-0x100; j++)
             framebuffer[j] = 0;
 
         for (j = 0; j < 256; j++)
@@ -551,8 +551,13 @@ get_header:
         chunk += pad;
     }
 
-    if (fp->clear_cache)
-        Mars_ClearCacheLines(chunk + 8, (chunk_size >> 4) + 2);
+    if (fp->clear_cache) {
+        if (chunk_size >= 2048) {
+            Mars_ClearCache();
+        } else {
+            Mars_ClearCacheLines(chunk + 8, (chunk_size >> 4) + 2);
+        }
+    }
 
     fp->clear_cache = 1;
     fp->data = chunk;
