@@ -57,12 +57,11 @@ void adpcm_load_bytes_fast_voc2(sfx_adpcm_t *adpcm, uint8_t *wptr, uint32_t len)
         \
         int32_t delta = *((int32_t *)((uint8_t *)&adpcm_ima_deltas[0] + ind + ind)); \
         int32_t newval = delta + (int32_t)(val); \
-        if (unlikely(newval < 0)) newval = 0; \
-        if (unlikely(newval > 65535)) newval = 65535; \
+        if (unlikely((uint32_t)newval > 65535)) newval = newval < 0 ? 0 : 65535; \
         val = newval/* - 32768*/; \
         \
         uint8_t tempub; \
-        __asm volatile("move.w %1,-(%%sp)\n\tmoveq #0,%0\n\tmove.b (%%sp)+,%0\n\tmove.b (%2,%0.w),(%3)" : "=&d"(tempub) : "d"(val), "a"(pcm_u8_to_sm_lut), "a"(wptr)); \
+        __asm volatile("move.w %2,-(%%sp)\n\tmoveq #0,%0\n\tmove.b (%%sp)+,%0\n\tmove.b (%3,%0.w),%1" : "=&d"(tempub), "=m"(*(wptr)) : "d"(val), "a"(pcm_u8_to_sm_lut)); \
         /*tempub = val >> 8;*/ \
         /**(wptr) = pcm_u8_to_sm_lut[tempub];*/ \
     } while(0)
@@ -201,8 +200,7 @@ check:
     (index) = ((index) + (delta&0xffff)) & 0x3FC; \
     \
     int16_t s = (value) + (delta>>16); \
-    if (unlikely(s < 0)) s = 0; \
-    if (unlikely(s > 255)) s = 255; \
+    if (unlikely((uint16_t)s > 255)) s = s < 0 ? 0 : 255; \
     \
     (value) = s; \
     *(wptr) = pcm_u8_to_sm_lut[s];\
