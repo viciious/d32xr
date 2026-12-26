@@ -152,17 +152,15 @@ _I_DrawColumnNPo2LowA:
         .p2alignw 2, 0x0009
 do_cnp_loop:
         mov.b   @(r0,r5),r0     /* pix = dc_source[frac >> 16] */
-        cmp/ge  r8,r2
         add     r3,r2           /* frac += fracstep */
+        cmp/ge  r8,r2
         add     r0,r0
         mov.w   @(r0,r7),r9     /* dpix = dc_colormap[pix] */
-        mov     r2,r0
-        bf/s    1f
-        /* if (frac >= heightmask) */
-        dt      r6              /* count-- */
-        sub     r8,r2           /* frac -= heightmask */
+        bt      2f
         .p2alignw 2, 0x0009
 1:
+        mov     r2,r0
+        dt      r6              /* count-- */
         mov.w   r9,@r4          /* *fb = dpix */
         shlr16  r0              /* frac >> 16 */
         bf/s    do_cnp_loop
@@ -171,6 +169,11 @@ do_cnp_loop:
         mov.l   @r15+,r9
         rts
         mov.l   @r15+,r8
+
+2:
+        /* if (frac >= heightmask) */
+        bra     1b
+        sub     r8,r2           /* frac -= heightmask */
 
         .align  2
 draw_npcolumn_low_width:

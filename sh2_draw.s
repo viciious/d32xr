@@ -146,20 +146,23 @@ do_cnp_loop:
         mov     r2,r0
         shlr16  r0              /* frac >> 16 */
         mov.b   @(r0,r5),r0     /* pix = dc_source[frac >> 16] */
-        cmp/ge  r8,r2
-        mov.b   @(r0,r7),r0     /* dpix = dc_colormap[pix] */
-        bf/s    1f
         add     r3,r2           /* frac += fracstep */
-        /* if (frac >= heightmask) */
-        sub     r8,r2           /* frac -= heightmask */
+        mov.b   @(r0,r7),r0     /* dpix = dc_colormap[pix] */
+        cmp/ge  r8,r2
+        bt      2f
 1:
-        mov.b   r0,@r4          /* *fb = dpix */
         dt      r6              /* count-- */
+        mov.b   r0,@r4          /* *fb = dpix */
         bf/s    do_cnp_loop
         add     r1,r4           /* fb += SCREENWIDTH */
 
         rts
         mov.l   @r15+,r8
+
+2:
+        /* if (frac >= heightmask) */
+        bra     1b
+        sub     r8,r2           /* frac -= heightmask */
 
         .align  2
 draw_npcolumn_width:

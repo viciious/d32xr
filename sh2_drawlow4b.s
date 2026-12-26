@@ -163,13 +163,13 @@ _I_Draw4bColumnNPo2LowA:
 5:
         mov.l   draw_4bnpcolumn_low_width,r1
         sub     r1,r4           /* fb -= SCREENWIDTH */
-        mov     r2,r0
 
         /* test if count & 1 */
         shlr    r6
         movt    r0              /* 1 if count was odd */
-        bt/s    do_cnp4b_loop_odd
         add     r0,r6
+        bt/s    do_cnp4b_loop_odd
+        mov     r2,r0
 
         .p2alignw 2, 0x0009
 do_cnp4b_loop:
