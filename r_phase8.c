@@ -28,10 +28,17 @@ typedef struct drawsprargs_s
    fixed_t    scalestep;
 } drawsprargs_t;
 
+// cached wall extents
+typedef struct
+{
+   VINT start, stop;
+   VINT index;           // distance back from lastwallcmd, 0 ends the list
+} wallext_t;
+
 static boolean R_SegBehindPoint(viswall_t *viswall, int dx, int dy) ATTR_DATA_CACHE_ALIGN;
 void R_DrawMaskedSegRange(viswall_t *seg, int x, int stopx) ATTR_DATA_CACHE_ALIGN;
 void R_DrawVisSprite(vissprite_t* vis, unsigned short* spropening, int x, int stopx) ATTR_DATA_CACHE_ALIGN;
-static boolean R_ClipVisSprite(vissprite_t *vis, unsigned short *spropening, int x1, int x2, viswall_t **walls) ATTR_DATA_CACHE_ALIGN;
+static boolean R_ClipVisSprite(vissprite_t *vis, unsigned short *spropening, int x1, int x2, wallext_t *walls) ATTR_DATA_CACHE_ALIGN;
 static void R_DrawSortedSprites(int* sortedsprites, int sprscreenhalf) ATTR_DATA_CACHE_ALIGN;
 static void R_DrawPSprites(int sprscreenhalf) ATTR_DATA_CACHE_ALIGN;
 void R_Sprites(void) ATTR_DATA_CACHE_ALIGN __attribute__((noinline));
@@ -323,7 +330,7 @@ static boolean R_SegBehindPoint(viswall_t *viswall, int dx, int dy)
 // Clip columns x1..x2 (inclusive) of a sprite to the openings created by
 // walls; the caller clips the range to its part of the screen
 //
-static boolean R_ClipVisSprite(vissprite_t *vis, unsigned short *spropening, int x1, int x2, viswall_t **walls)
+static boolean R_ClipVisSprite(vissprite_t *vis, unsigned short *spropening, int x1, int x2, wallext_t *walls)
 {
    int     x;          // r15
    fixed_t scalefrac; // FP+3
@@ -336,7 +343,8 @@ static boolean R_ClipVisSprite(vissprite_t *vis, unsigned short *spropening, int
    int bottom;     // r20
    unsigned short openmark = OPENMARK;
    unsigned vph = (uint16_t)viewportHeight;
-   viswall_t *ds;      // r17
+   wallext_t *we;      // r17
+   viswall_t *last = vd->lastwallcmd;
 
    // keeps vph in one register (GCC otherwise keeps a sign-extended copy
    // for (int8_t)vph and spills it)
@@ -378,18 +386,17 @@ static boolean R_ClipVisSprite(vissprite_t *vis, unsigned short *spropening, int
 #endif
    }
 
-#ifdef MARS
-   __asm ("mov.l @%0+,%1" : "+r" (walls), "=r" (ds) : "m" (*walls));
-#else
-   ds = *walls++;
-#endif
+   we = walls;
    do
    {
-      if(ds->start > x2 || ds->stop < x1)                          // does not intersect
+      viswall_t *ds;
+
+      if(we->start > x2 || we->stop < x1)                          // does not intersect
          goto nextwall;
 
-      r1 = ds->start < x1 ? x1 : ds->start;
-      r2 = ds->stop  > x2 ? x2 : ds->stop;
+      ds = last - we->index;
+      r1 = we->start < x1 ? x1 : we->start;
+      r2 = we->stop  > x2 ? x2 : we->stop;
 
       if((ds->scalefrac < scalefrac && ds->scale2 < scalefrac) ||
          ((ds->scalefrac <= scalefrac || ds->scale2 <= scalefrac) && R_SegBehindPoint(ds, vis->gx, vis->gy))) {
@@ -411,6 +418,7 @@ static boolean R_ClipVisSprite(vissprite_t *vis, unsigned short *spropening, int
       {
          int8_t *popn = (int8_t *)opening;
          int8_t *psil = (int8_t *)sil;
+         const int pofs = psil - popn;
          int mark = 0;
 
          if (silhouette == 2)
@@ -422,10 +430,10 @@ static boolean R_ClipVisSprite(vissprite_t *vis, unsigned short *spropening, int
          unsigned n = (x + 3) >> 2;
          switch (x & 3)
          {
-            case 0: do { if(*popn == mark) *popn = *psil; popn += 2, psil += 2;
-            case 3:      if(*popn == mark) *popn = *psil; popn += 2, psil += 2;
-            case 2:      if(*popn == mark) *popn = *psil; popn += 2, psil += 2;
-            case 1:      if(*popn == mark) *popn = *psil; popn += 2, psil += 2;
+            case 0: do { if(*popn == mark) *popn = popn[pofs]; popn += 2;
+            case 3:      if(*popn == mark) *popn = popn[pofs]; popn += 2;
+            case 2:      if(*popn == mark) *popn = popn[pofs]; popn += 2;
+            case 1:      if(*popn == mark) *popn = popn[pofs]; popn += 2;
             } while (--n > 0);
          }
       }
@@ -482,12 +490,8 @@ static boolean R_ClipVisSprite(vissprite_t *vis, unsigned short *spropening, int
 #endif
       }
 nextwall:
-#ifdef MARS
-      __asm ("mov.l @%0+,%1" : "+r" (walls), "=r" (ds) : "m" (*walls));
-#else
-      ds = *walls++;
-#endif
-   } while (ds != NULL);
+      we = ++walls;
+   } while (we->index != 0);
 
    return true;
 }
@@ -495,10 +499,11 @@ nextwall:
 static void R_DrawSortedSprites(int* sortedsprites, int sprscreenhalf)
 {
    int i;
+   int back = 0;
    int x1 = 0, x2 = viewportWidth - 1;
    uint16_t spropening[SCREENWIDTH];
    int count = sortedsprites[0];
-   viswall_t *walls[MAXWALLCMDS+1], **pwalls;
+   wallext_t walls[MAXWALLCMDS+1], *we;
    viswall_t *ds;
 
 #ifdef MARS
@@ -509,65 +514,61 @@ static void R_DrawSortedSprites(int* sortedsprites, int sprscreenhalf)
 #endif 
 
    // compile the list of walls that clip sprites for this side part of the screen
-   pwalls = walls;
-
    ds = vd->lastwallcmd;
    if (ds == vd->viswalls)
        return;
+
+   we = walls;
    do
    {
       --ds;
+      ++back;
 
       if(ds->start > x2 || ds->stop < x1 ||                             // does not intersect
          !(ds->actionbits & (AC_TOPSIL | AC_BOTTOMSIL | AC_SOLIDSIL | AC_MIDTEXTURE)))  // does not clip sprites
          continue;
 
-      *pwalls++ = ds;
+      we->start = ds->start;
+      we->stop = ds->stop;
+      we->index = back;
+      ++we;
    } while (ds != vd->viswalls);
 
-   if (pwalls == walls)
+   if (we == walls)
       return;
-   *pwalls = NULL;
+   we->index = 0;
 
    sortedsprites++;
    for (i = 0; i < count; i++)
    {
-      vissprite_t* ds;
+      vissprite_t* vis;
       int sx1, sx2;
 
-      ds = (vissprite_t *)(vd->vissprites + (sortedsprites[i] & 0xff));
+      vis = (vissprite_t *)(vd->vissprites + (sortedsprites[i] & 0xff));
 
       // this CPU's part of the sprite
-      sx1 = ds->x1 < x1 ? x1 : ds->x1;
-      sx2 = ds->x2 > x2 ? x2 : ds->x2;
+      sx1 = vis->x1 < x1 ? x1 : vis->x1;
+      sx2 = vis->x2 > x2 ? x2 : vis->x2;
 
-      if (R_ClipVisSprite(ds, spropening, sx1, sx2, walls))
-         R_DrawVisSprite(ds, spropening, sx1, sx2);
+      if (R_ClipVisSprite(vis, spropening, sx1, sx2, walls))
+         R_DrawVisSprite(vis, spropening, sx1, sx2);
    }
 
    // draw masked segments
-   pwalls = walls;
-#ifdef MARS
-   __asm ("mov.l @%0+,%1" : "+r" (pwalls), "=r" (ds) : "m" (*pwalls));
-#else
-   ds = *pwalls++;
-#endif
+   viswall_t *last = vd->lastwallcmd;
+   we = walls;
    do
    {
       int r1, r2;
 
-      r1 = ds->start < x1 ? x1 : ds->start;
-      r2 = ds->stop  > x2 ? x2 : ds->stop;
+      ds = last - we->index;
+      r1 = we->start < x1 ? x1 : we->start;
+      r2 = we->stop  > x2 ? x2 : we->stop;
 
       if (ds->actionbits & AC_MIDTEXTURE)
          R_DrawMaskedSegRange(ds, r1, r2);
-
-#ifdef MARS
-      __asm ("mov.l @%0+,%1" : "+r" (pwalls), "=r" (ds) : "m" (*pwalls));
-#else
-      ds = *pwalls++;
-#endif
-   } while (ds != NULL);
+      ++we;
+   } while (we->index != 0);
 }
 
 static void R_DrawPSprites(int sprscreenhalf)
