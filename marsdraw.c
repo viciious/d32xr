@@ -373,9 +373,6 @@ void I_DrawSpanC(int ds_y, int ds_x1, int ds_x2, int light, fixed_t ds_xfrac,
 #undef DO_PIXEL
 }
 
-
-#endif
-
 //
 // Spectre/Invisibility.
 //
@@ -494,6 +491,8 @@ void I_DrawFuzzColumnC(int dc_x, int dc_yl, int dc_yh, int light, fixed_t frac_,
 
 	I_SetThreadLocalVar(DOOMTLS_FUZZPOS, fuzzpos / 2);
 }
+
+#endif
 
 /*
 ================
