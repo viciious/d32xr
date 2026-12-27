@@ -279,7 +279,7 @@ static void R_PrepPSprite(pspdef_t *psp)
    texmid = BASEYCENTER * FRACUNIT + topoffset;
    leftoffset = BIGSHORT(patch->leftoffset);
    if (flip)
-      tx += viewportWidth << FRACBITS;
+      tx += ((lowres ? 2 : 1) * viewportWidth) << FRACBITS;
 
    // calculate edges of the shape
    if (flip)
