@@ -20,7 +20,6 @@ typedef struct localplane_s
 {
     visplane_t* pl;
     int lowres;
-    const int16_t *cols;
     fixed_t height;
     fixed_t x, y;
     int lightmin, lightmax, lightsub, lightcoef;
@@ -28,6 +27,7 @@ typedef struct localplane_s
     int lightstep; // (lightcoef << 32) / (stretchX * height): light scale per row
 #endif
     fixed_t basexscale, baseyscale;
+    fixed_t xbase, ybase; // view ray through column 0, per unit distance
 
 #ifdef MARS
     inpixel_t* ds_source[MIPLEVELS];
@@ -36,7 +36,6 @@ typedef struct localplane_s
 #endif
 #if MIPLEVELS > 1
     unsigned maxmip;
-    int mipsize[MIPLEVELS];
 #endif
     mapplane_fn mapplane;
 } localplane_t;
@@ -96,27 +95,25 @@ static void R_MapPlane(localplane_t* lpl, int y, int y2, const int16_t *restrict
         unsigned miplevel = 0, mipsize = FLATSIZE;
 
         distance = FixedMul(lpl->height, yslope[y]);
-        xstep = FixedMul(distance, lpl->basexscale);
-        ystep = FixedMul(distance, lpl->baseyscale);
 
-        xfrac = lpl->x + FixedMul(distance, lpl->cols[x*2+0] << PLANECOLSHIFT);
-#ifdef MARS
-        yfrac = lpl->y - FixedMul(distance, lpl->cols[x*2+1] << (PLANECOLSHIFT+FLATBITS)); // lpl->y is premultiplied by FLATSIZE
-#else
-        yfrac = lpl->y - FixedMul(distance, lpl->cols[x*2+1] << PLANECOLSHIFT);
-#endif
+        // texture coordinates are linear across the span
+        xstep = FixedMul(distance, lpl->basexscale);
+        xfrac = lpl->x + FixedMul(distance, lpl->xbase + x * lpl->basexscale);
+
+        ystep = FixedMul(distance, lpl->baseyscale);
+        yfrac = lpl->y + FixedMul(distance, lpl->ybase + x * lpl->baseyscale);
 
 #if MIPLEVELS > 1
         miplevel = (unsigned)distance / MIPSCALE;
         if (miplevel > lpl->maxmip)
             miplevel = lpl->maxmip;
-        mipsize = lpl->mipsize[miplevel];
 
         if (miplevel > 0) {
             unsigned m = miplevel;
             do {
                 xfrac >>= 1, xstep >>= 1;
                 yfrac >>= 2, ystep >>= 2;
+                mipsize >>= 1;
             } while (--m);
         }
 #endif
@@ -138,9 +135,6 @@ static void R_MapPlane(localplane_t* lpl, int y, int y2, const int16_t *restrict
             light = lightfrac;
         }
 
-        if (lowres)
-            x >>= 1;
-
         drawspan[y&1](y, x, x2, light, xfrac, yfrac, xstep, ystep, lpl->ds_source[miplevel], mipsize);
         y += step;
     } while (--n);
@@ -153,11 +147,7 @@ static void R_MapPotatoPlane(localplane_t* lpl, int y, int y2, const int16_t *re
     const int step = y > y2 ? -1 : 1;
 
     for (;;) {
-        int x;
-
-        x = spanstart[y];
-        if (lowres)
-            x >>= 1;
+        const int x = spanstart[y];
 
         drawspan[0](y, x, sx2, lpl->lightmax, 0, 0, 0, 0, lpl->ds_source[0], 64);
         if (y == y2)
@@ -194,8 +184,8 @@ static void R_PlaneLoopLow(localplane_t *lpl)
    t1 = (unsigned)t1 >> 8;
    v = *pl_openptr;
 
-   // pl_x stays in full resolution units (always even), so that
-   // the mapplane functions handle it exactly as before
+   // pl_x and x2 stay in full resolution units (pl_x is always even),
+   // but spanstart holds lowres columns
    do
    {
       int x2;
@@ -259,14 +249,14 @@ map:
       while (t2 < t1 && t2 <= b2)
       {
           // top dif spanstarts
-          spanstart[t2] = pl_x;
+          spanstart[t2] = pl_x >> 1;
           ++t2;
       }
 
       while (b2 > b1 && b2 >= t2)
       {
           // bottom dif spanstarts
-          spanstart[b2] = pl_x;
+          spanstart[b2] = pl_x >> 1;
           --b2;
       }
 
@@ -401,9 +391,6 @@ static void R_DrawPlanes2(void)
     int8_t *colormaps, *colormaps2;
 
 #ifdef MARS
-    //Mars_ClearCacheLine(&vd->visplanes); // this also takes care of lastvisplane, gsortedvisplanes, sortedvisplanes
-    //Mars_ClearCacheLines(vd->gsortedvisplanes, (MAXVISPLANES * sizeof(*vd->gsortedvisplanes) + 15) / 16);
-    //Mars_ClearCacheLines(vd->planecols, (SCREENWIDTH * 2 * sizeof(*vd->planecols)) / 16);
     Mars_ClearCache();
 #endif
 
@@ -411,7 +398,6 @@ static void R_DrawPlanes2(void)
         return;
 
     cXf = centerXFrac;
-    lpl.cols = vd->planecols;
     lpl.lowres = false;
     if (!lowres && drawspan_lowres)
     {
@@ -431,6 +417,17 @@ static void R_DrawPlanes2(void)
     lpl.y *= FLATSIZE;
     lpl.baseyscale *= FLATSIZE;
 #endif
+
+    angle = vd->viewangle >> ANGLETOFINESHIFT;
+    cXf >>= FRACBITS;
+
+    lpl.xbase = finecosine(angle) - cXf * lpl.basexscale;
+    lpl.ybase = -finesine(angle);
+#ifdef MARS
+    lpl.ybase *= FLATSIZE;
+#endif
+    lpl.ybase -= cXf * lpl.baseyscale;
+
     if (vd->fixedcolormap)
     {
         lpl.lightmin = lpl.lightmax = vd->fixedcolormap;
@@ -474,18 +471,12 @@ static void R_DrawPlanes2(void)
         lpl.ds_source[0] = flatpixels[flatnum].data[0];
 
 #if MIPLEVELS > 1
-        lpl.mipsize[0] = FLATSIZE;
         lpl.maxmip = texmips ? MIPLEVELS-1 : 0;
         if (lpl.maxmip > 0)
         {
             int j;
-            int mipsize = FLATSIZE>>1;
             for (j = 1; j <= (int)lpl.maxmip; j++)
-            {
                 lpl.ds_source[j] = flatpixels[flatnum].data[j];
-                lpl.mipsize[j] = mipsize;
-                mipsize >>= 1;
-            }
         }
 #endif
         lpl.height = (unsigned)D_abs(FROMHEIGHT16(pl->height16));
