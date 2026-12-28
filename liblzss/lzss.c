@@ -58,20 +58,12 @@ static void lzss_copy(int8_t *dst, const int8_t *src, USHORT size)
 			"0:\n\t"
 			".align 2\n\t"
 
+			".rept 3\n\t"
 			"mov.w @%[src],%[tmp]\n\t"
 			"add #2,%[src]\n\t"
 			"mov.w %[tmp],@%[dst]\n\t"
 			"add #2,%[dst]\n\t"
-
-			"mov.w @%[src],%[tmp]\n\t"
-			"add #2,%[src]\n\t"
-			"mov.w %[tmp],@%[dst]\n\t"
-			"add #2,%[dst]\n\t"
-
-			"mov.w @%[src],%[tmp]\n\t"
-			"add #2,%[src]\n\t"
-			"mov.w %[tmp],@%[dst]\n\t"
-			"add #2,%[dst]\n\t"
+			".endr\n\t"
 
 			"mov.w @%[src],%[tmp]\n\t"
 			"add #2,%[src]\n\t"
@@ -83,7 +75,7 @@ static void lzss_copy(int8_t *dst, const int8_t *src, USHORT size)
 
 			: [dst] "+&r"(dst), [src] "+&r"(src), [t] "+&r"(t), [tmp] "=&r"(tmp)
 			: [dispatch] "r"(dispatch)
-			: "memory"
+			: "memory", "t"
 		);
 #else
 		switch (r & 3)
@@ -111,20 +103,13 @@ static void lzss_copy(int8_t *dst, const int8_t *src, USHORT size)
 		"braf %[dispatch]\n\t"
 		"0:\n\t"
 		".align 2\n\t"
-		"mov.b @%[src],%[tmp]\n\t"
-		"add #1,%[src]\n\t"
-		"mov.b %[tmp],@%[dst]\n\t"
-		"add #1,%[dst]\n\t"
 
+		".rept 3\n\t"
 		"mov.b @%[src],%[tmp]\n\t"
 		"add #1,%[src]\n\t"
 		"mov.b %[tmp],@%[dst]\n\t"
 		"add #1,%[dst]\n\t"
-
-		"mov.b @%[src],%[tmp]\n\t"
-		"add #1,%[src]\n\t"
-		"mov.b %[tmp],@%[dst]\n\t"
-		"add #1,%[dst]\n\t"
+		".endr\n\t"
 
 		"mov.b @%[src],%[tmp]\n\t"
 		"add #1,%[src]\n\t"
@@ -134,9 +119,9 @@ static void lzss_copy(int8_t *dst, const int8_t *src, USHORT size)
 		"bf/s 0b\n\t"
 		"add #1,%[dst]\n\t"
 
-		: [dst] "+&r"(dst), [src] "+&r"(src), [t] "+&r"(t),	[tmp] "=&r"(tmp)
+		: [dst] "+&r"(dst), [src] "+&r"(src), [t] "+&r"(t), [tmp] "=&r"(tmp)
 		: [dispatch] "r"(dispatch)
-		: "memory"
+		: "memory", "t"
 	);
 #else
 	switch (size & 3)

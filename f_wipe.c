@@ -94,27 +94,24 @@ static void wipe_meltBottomUp(void)
             "braf %[dispatch]\n\t"
             "shlr2 %[n]\n\t"
             "1:\n\t"
+
+            ".rept 3\n\t"
             "mov.w @%[s],%[pixel]\n\t"
             "sub %[step],%[d]\n\t"
             "mov.w %[pixel],@%[d]\n\t"
             "sub %[step],%[s]\n\t"
-            "mov.w @%[s],%[pixel]\n\t"
-            "sub %[step],%[d]\n\t"
-            "mov.w %[pixel],@%[d]\n\t"
-            "sub %[step],%[s]\n\t"
-            "mov.w @%[s],%[pixel]\n\t"
-            "sub %[step],%[d]\n\t"
-            "mov.w %[pixel],@%[d]\n\t"
-            "sub %[step],%[s]\n\t"
+            ".endr\n\t"
+
             "mov.w @%[s],%[pixel]\n\t"
             "sub %[step],%[d]\n\t"
             "mov.w %[pixel],@%[d]\n\t"
             "dt %[n]\n\t"
             "bf/s 1b\n\t"
             "sub %[step],%[s]\n\t"
+
             : [d] "+&r"(d), [s] "+&r"(s), [n] "+&r"(n), [pixel] "=&r"(pixel)
             : [step] "r"(width*2), [dispatch] "r"(dispatch)
-            : "memory"
+            : "memory", "t"
         );
 #else
         n = n >> 2;

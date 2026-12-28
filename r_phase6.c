@@ -617,20 +617,12 @@ post_draw:
                 "0:\n\t"
                 ".align 2\n\t"
 
+                ".rept 3\n\t"
                 "mov.w @%[src],%[tmp]\n\t"
                 "add #2,%[src]\n\t"
                 "mov.w %[tmp],@%[dst]\n\t"
                 "add #2,%[dst]\n\t"
-
-                "mov.w @%[src],%[tmp]\n\t"
-                "add #2,%[src]\n\t"
-                "mov.w %[tmp],@%[dst]\n\t"
-                "add #2,%[dst]\n\t"
-
-                "mov.w @%[src],%[tmp]\n\t"
-                "add #2,%[src]\n\t"
-                "mov.w %[tmp],@%[dst]\n\t"
-                "add #2,%[dst]\n\t"
+                ".endr\n\t"
 
                 "mov.w @%[src],%[tmp]\n\t"
                 "add #2,%[src]\n\t"
@@ -642,7 +634,7 @@ post_draw:
 
                 : [dst] "+&r"(dst), [src] "+&r"(src), [n] "+&r"(n), [tmp] "=&r"(tmp)
                 : [dispatch] "r"(dispatch)
-                : "memory"
+                : "memory", "t"
             );
 #else
             do {

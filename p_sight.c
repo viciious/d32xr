@@ -389,14 +389,12 @@ static boolean PS_RejectCheckSight(mobj_t *t1, mobj_t *t2)
       "add %0,%0\n\t"
       "braf %0\n\t"
       "mov #1,%0\n\t"
+      ".rept 7\n\t"
       "shll %0\n\t"
-      "shll %0\n\t"
-      "shll %0\n\t"
-      "shll %0\n\t"
-      "shll %0\n\t"
-      "shll %0\n\t"
-      "shll %0\n\t"
+      ".endr\n\t"
       : "+r"(bitnum)
+      :
+      : "t"
    );
 #else
    bitnum = 1;
