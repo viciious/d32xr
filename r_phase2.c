@@ -296,7 +296,7 @@ static void R_WallEarlyPrep(viswall_t* segl, wallprev_t *prev)
 static void R_WallLatePrep(viswall_t* wc, wallprev_t *prev)
 {
     seg_t       *seg = wc->seg;
-    fixed_t      scalefrac, scale2;
+    fixed_t      scalefrac;
     fixed_t      invdist;
     fixed_t      vsin, vcos;
     fixed_t      scalestep;
@@ -453,11 +453,9 @@ static void R_WallLatePrep(viswall_t* wc, wallprev_t *prev)
     scalestep = -IDiv(FixedMul(invdist, vcos), centerX);
 #endif
     scalefrac = FixedMul(invdist, vsin) + (wc->start - centerX) * scalestep;
-    scale2 = scalefrac + (wc->stop - wc->start) * scalestep;
 
     wc->scalefrac = scalefrac;
     wc->scalestep = scalestep;
-    wc->scale2 = scale2;
 }
 
 //

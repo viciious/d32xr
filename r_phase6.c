@@ -539,7 +539,7 @@ void R_SegCommands(void)
                 else if (light1 > lseg.lightmax)
                     light1 = lseg.lightmax;
 
-                light2 = FixedMul(segl->scale2, lseg.lightcoef) - lseg.lightsub;
+                light2 = FixedMul(segl->scalefrac + (segl->stop - segl->start) * segl->scalestep, lseg.lightcoef) - lseg.lightsub;
                 if (light2 < lseg.lightmin)
                     light2 = lseg.lightmin;
                 else if (light2 > lseg.lightmax)

@@ -589,7 +589,10 @@ typedef struct
 	/* !!! OVERWRITTEN AFTER PHASE 7 - BEGIN */
 	fixed_t		uzstart;	/* u = ustep*(x-start) * iscale(x) */
 	fixed_t 	uoffset;    /* u at x = start */
-	fixed_t		uzstep;		/* u is linear in x */
+	union {
+		fixed_t		uzstep;			/* u is linear in x, set by R_WallLatePrep */
+		sector_t	*front_sector;	/* from BSP, dead after R_WallEarlyPrep */
+	};
 
 	// 12.4 fixed point
 	int16_t		t_topheight;
@@ -630,10 +633,6 @@ typedef struct
 	union {
 		fixed_t		scalefrac;
 		side_t    	*si;
-	};
-	union {
-		fixed_t		scale2;
-		sector_t  	*front_sector;
 	};
 
 	short		actionbits;
